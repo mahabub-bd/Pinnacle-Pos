@@ -1,9 +1,9 @@
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { ACCOUNT_IDS } from './types';
-import { SYSTEM_ROLES, SYSTEM_ROLE_IDS } from './rbac';
 import { hashPassword } from './password';
+import { SYSTEM_ROLES, SYSTEM_ROLE_IDS } from './rbac';
+import { ACCOUNT_IDS } from './types';
 
 export class AppError extends Error {
   readonly status: number;
