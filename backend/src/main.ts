@@ -7,10 +7,24 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { AppErrorFilter } from './common/app-error.filter';
+import { resolveDatabaseUrl } from './domain/db';
+import { getS3Status } from './domain/s3';
 import { setupSwagger, SWAGGER_PATH } from './swagger';
 
 loadEnv({ path: '.env.local' });
 loadEnv();
+
+/** Logs where the app will try to reach PostgreSQL, without leaking credentials. */
+function describeDatabaseTarget(): string {
+  try {
+    const url = new URL(resolveDatabaseUrl());
+    const db = url.pathname.replace(/^\/+/, '') || '(none)';
+    const sslmode = url.searchParams.get('sslmode') ?? 'disable';
+    return `${url.hostname}:${url.port || '5432'}/${db} sslmode=${sslmode}`;
+  } catch {
+    return 'unparseable connection string';
+  }
+}
 
 function resolveCorsOrigins(): string[] | boolean {
   const raw = process.env.CORS_ORIGIN?.trim();
@@ -42,7 +56,14 @@ async function bootstrap() {
   });
 
   const uploadsDir = join(process.cwd(), 'public', 'uploads');
-  mkdirSync(join(uploadsDir, 'products'), { recursive: true });
+  try {
+    mkdirSync(join(uploadsDir, 'products'), { recursive: true });
+  } catch (err) {
+    // A read-only or root-owned uploads mount must not stop the API from booting.
+    console.warn(
+      `[startup] Could not prepare uploads directory ${uploadsDir}: ${(err as Error).message}`,
+    );
+  }
   app.useStaticAssets(uploadsDir, { prefix: '/uploads/' });
 
   app.setGlobalPrefix('api');
@@ -55,6 +76,9 @@ async function bootstrap() {
   const host = process.env.HOST || '0.0.0.0';
   await app.listen(port, host);
   console.log(`Pinnacle POS NestJS backend listening on http://${host}:${port}/api`);
+  console.log(
+    `[startup] DB ${describeDatabaseTarget()} | image storage: ${getS3Status().storage} | cwd ${process.cwd()} | node ${process.version}`,
+  );
   if (swaggerEnabled) {
     console.log(`Swagger API docs available at http://${host}:${port}/${SWAGGER_PATH}`);
   }

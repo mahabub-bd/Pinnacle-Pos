@@ -47,12 +47,21 @@ export function getPool(): Pool {
       process.env.DATABASE_SSL === 'true' ||
       /sslmode=(require|verify-ca|verify-full|no-verify)/i.test(connectionString);
 
-    globalThis.__pinnaclePosPool = new Pool({
+    const pool = new Pool({
       connectionString,
       ssl: useSsl ? { rejectUnauthorized: false } : undefined,
       max: 10,
       idleTimeoutMillis: 30000,
     });
+
+    // An idle client error (dropped/failed connection) is emitted on the pool
+    // itself. Without a listener Node treats it as an uncaught exception and
+    // kills the process, so log it and let the next query reconnect instead.
+    pool.on('error', (err) => {
+      console.error('[db] idle PostgreSQL client error:', err.message);
+    });
+
+    globalThis.__pinnaclePosPool = pool;
   }
   return globalThis.__pinnaclePosPool;
 }
