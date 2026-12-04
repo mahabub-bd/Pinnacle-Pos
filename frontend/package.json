@@ -1,0 +1,26 @@
+{
+  "name": "pinnacle-pos-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pinnacle POS — Next.js Retail Point of Sale Frontend",
+  "scripts": {
+    "dev": "next dev -p 3002",
+    "build": "next build --webpack",
+    "start": "next start -p 3002",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "lucide-react": "^0.511.0",
+    "next": "16.4.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}

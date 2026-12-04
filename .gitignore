@@ -1,5 +1,9 @@
 .env
 .env.local
+.env.*.local
 .next/
+dist/
 node_modules/
-lib/generated/prisma/
+tsconfig.tsbuildinfo
+public/uploads/
+*.log
