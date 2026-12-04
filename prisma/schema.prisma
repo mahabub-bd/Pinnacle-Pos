@@ -1,0 +1,520 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model StoreSetting {
+  id                   Int      @id @default(1)
+  storeName            String   @default("Pinnacle POS Mart") @map("store_name")
+  tagline              String   @default("Retail Point of Sale & Double-Entry Ledger")
+  phone                String   @default("+880 1711-852202")
+  email                String   @default("pos@pinnaclemart.com")
+  website              String   @default("")
+  address              String   @default("Level 4, House 27, Road 11, Banani, Dhaka 1213")
+  vatBin               String   @default("BIN-001482931-0102") @map("vat_bin")
+  currencyCode         String   @default("BDT") @map("currency_code")
+  currencySymbol       String   @default("৳") @map("currency_symbol")
+  defaultTaxRate       Int      @default(5) @map("default_tax_rate")
+  invoicePrefix        String   @default("POS") @map("invoice_prefix")
+  returnPolicyDays     Int      @default(7) @map("return_policy_days")
+  lowStockAlertDefault Int      @default(5) @map("low_stock_alert_default")
+  requireOpenShift     Boolean  @default(false) @map("require_open_shift")
+  allowNegativeStock   Boolean  @default(false) @map("allow_negative_stock")
+  fiscalYearStartMonth   Int      @default(7) @map("fiscal_year_start_month")
+  loyaltyEnabled         Boolean  @default(true) @map("loyalty_enabled")
+  loyaltyEarnSpendMinor  BigInt   @default(10000) @map("loyalty_earn_spend_minor")
+  loyaltyPointValueMinor BigInt   @default(100) @map("loyalty_point_value_minor")
+  loyaltyMinRedeemPoints Int      @default(10) @map("loyalty_min_redeem_points")
+  receiptFooter          String   @default("Thank you for shopping with us! Goods sold can be returned within 7 days with receipt.") @map("receipt_footer")
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("store_settings")
+}
+
+model ChartAccount {
+  id               String   @id
+  code             String   @unique
+  name             String
+  type             String
+  active           Boolean  @default(true)
+  isSystem         Boolean  @default(false) @map("is_system")
+  isPaymentAccount Boolean  @default(false) @map("is_payment_account")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  journalLines      JournalLine[]
+  salesRevenue      Sale[]            @relation("SaleRevenueAccount")
+  salesDiscount     Sale[]            @relation("SaleDiscountAccount")
+  salePayments      SalePayment[]
+  saleReturns       SaleReturn[]
+  purchases         Purchase[]
+  supplierPayments  SupplierPayment[]
+  expensesAsExpense  Expense[]         @relation("ExpenseCategoryAccount")
+  expensesAsPayment  Expense[]         @relation("ExpensePaymentAccount")
+  expenseCategories  ExpenseCategory[] @relation("DefaultExpenseCategoryAccount")
+
+  @@index([type, active], map: "idx_chart_accounts_type_active")
+  @@index([isPaymentAccount, active], map: "idx_chart_accounts_payment_active")
+  @@map("chart_accounts")
+}
+
+model JournalEntry {
+  id          String   @id
+  sourceType  String   @map("source_type")
+  sourceId    String   @map("source_id")
+  entryDate   DateTime @map("entry_date") @db.Timestamptz(6)
+  description String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines JournalLine[]
+
+  @@unique([sourceType, sourceId])
+  @@index([entryDate], map: "idx_journal_entries_date")
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id             String @id
+  journalEntryId String @map("journal_entry_id")
+  accountId      String @map("account_id")
+  debitMinor     BigInt @default(0) @map("debit_minor")
+  creditMinor    BigInt @default(0) @map("credit_minor")
+
+  journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account      ChartAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([journalEntryId], map: "idx_journal_lines_entry")
+  @@index([accountId], map: "idx_journal_lines_account")
+  @@map("journal_lines")
+}
+
+model ProductCategory {
+  id          String   @id
+  parentId    String?  @map("parent_id")
+  name        String
+  slug        String   @unique
+  description String?
+  color       String   @default("#0b6b3e")
+  active      Boolean  @default(true)
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  parent   ProductCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children ProductCategory[] @relation("CategoryHierarchy")
+
+  @@index([active, sortOrder], map: "idx_product_categories_active_sort")
+  @@index([parentId], map: "idx_product_categories_parent")
+  @@map("product_categories")
+}
+
+model ExpenseCategory {
+  id               String   @id
+  name             String   @unique
+  slug             String   @unique
+  description      String?
+  defaultAccountId String?  @map("default_account_id")
+  color            String   @default("#dc2626")
+  active           Boolean  @default(true)
+  sortOrder        Int      @default(0) @map("sort_order")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  defaultAccount ChartAccount? @relation("DefaultExpenseCategoryAccount", fields: [defaultAccountId], references: [id], onDelete: SetNull)
+
+  @@index([active, sortOrder], map: "idx_expense_categories_active_sort")
+  @@map("expense_categories")
+}
+
+model Product {
+  id                String   @id
+  sku               String   @unique
+  barcode           String?  @unique
+  name              String
+  category          String   @default("General")
+  subcategory       String?
+  imageUrl          String?  @map("image_url")
+  unit              String   @default("pcs")
+  costPriceMinor    BigInt   @default(0) @map("cost_price_minor")
+  salePriceMinor    BigInt   @default(0) @map("sale_price_minor")
+  taxRate           Int      @default(0) @map("tax_rate")
+  stockQty          Int      @default(0) @map("stock_qty")
+  lowStockThreshold Int      @default(5) @map("low_stock_threshold")
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  saleItems        SaleItem[]
+  purchaseItems    PurchaseItem[]
+  stockAdjustments StockAdjustment[]
+  stocktakeItems   StocktakeItem[]
+
+  @@index([active, category], map: "idx_products_active_cat")
+  @@index([category, subcategory], map: "idx_products_cat_subcat")
+  @@map("products")
+}
+
+model Customer {
+  id                     String   @id
+  name                   String
+  phone                  String?
+  email                  String?
+  address                String?
+  notes                  String?
+  rewardPoints           Int      @default(0) @map("reward_points")
+  lifetimeEarnedPoints   Int      @default(0) @map("lifetime_earned_points")
+  lifetimeRedeemedPoints Int      @default(0) @map("lifetime_redeemed_points")
+  active                 Boolean  @default(true)
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sales              Sale[]
+  rewardTransactions RewardPointTransaction[]
+
+  @@map("customers")
+}
+
+model Supplier {
+  id          String   @id
+  name        String
+  contactName String?  @map("contact_name")
+  phone       String?
+  email       String?
+  address     String?
+  notes       String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  purchases        Purchase[]
+  supplierPayments SupplierPayment[]
+
+  @@map("suppliers")
+}
+
+model RegisterShift {
+  id                String    @id
+  shiftNo           String    @unique @map("shift_no")
+  cashierName       String    @map("cashier_name")
+  status            String    @default("OPEN")
+  openingFloatMinor BigInt    @default(0) @map("opening_float_minor")
+  expectedCashMinor BigInt    @default(0) @map("expected_cash_minor")
+  countedCashMinor  BigInt?   @map("counted_cash_minor")
+  varianceMinor     BigInt?   @map("variance_minor")
+  notes             String?
+  openedAt          DateTime  @default(now()) @map("opened_at") @db.Timestamptz(6)
+  closedAt          DateTime? @map("closed_at") @db.Timestamptz(6)
+
+  sales        Sale[]
+  salePayments SalePayment[]
+  saleReturns  SaleReturn[]
+  expenses     Expense[]
+
+  @@index([status, openedAt], map: "idx_register_shifts_status")
+  @@map("register_shifts")
+}
+
+model Sale {
+  id                String   @id
+  receiptNo         String   @unique @map("receipt_no")
+  shiftId           String?  @map("shift_id")
+  customerId        String?  @map("customer_id")
+  customerName      String   @default("Walk-in Customer") @map("customer_name")
+  status            String
+  subtotalMinor     BigInt   @default(0) @map("subtotal_minor")
+  discountMinor     BigInt   @default(0) @map("discount_minor")
+  taxRate           Int      @default(0) @map("tax_rate")
+  taxMinor          BigInt   @default(0) @map("tax_minor")
+  totalMinor        BigInt   @default(0) @map("total_minor")
+  paidMinor         BigInt   @default(0) @map("paid_minor")
+  dueMinor          BigInt   @default(0) @map("due_minor")
+  refundedMinor     BigInt   @default(0) @map("refunded_minor")
+  costMinor         BigInt   @default(0) @map("cost_minor")
+  revenueAccountId    String   @default("account_4000") @map("revenue_account_id")
+  discountAccountId   String   @default("account_4090") @map("discount_account_id")
+  pointsEarned        Int      @default(0) @map("points_earned")
+  pointsRedeemed      Int      @default(0) @map("points_redeemed")
+  pointsDiscountMinor BigInt   @default(0) @map("points_discount_minor")
+  notes               String?
+  soldAt              DateTime @default(now()) @map("sold_at") @db.Timestamptz(6)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  shift              RegisterShift?           @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  customer           Customer?                @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  revenueAccount     ChartAccount             @relation("SaleRevenueAccount", fields: [revenueAccountId], references: [id], onDelete: Restrict)
+  discountAccount    ChartAccount             @relation("SaleDiscountAccount", fields: [discountAccountId], references: [id], onDelete: Restrict)
+  items              SaleItem[]
+  payments           SalePayment[]
+  returns            SaleReturn[]
+  rewardTransactions RewardPointTransaction[]
+
+  @@index([soldAt], map: "idx_sales_sold_at")
+  @@index([customerId], map: "idx_sales_customer")
+  @@index([shiftId], map: "idx_sales_shift")
+  @@map("sales")
+}
+
+model SaleItem {
+  id                String @id
+  saleId            String @map("sale_id")
+  productId         String @map("product_id")
+  productName       String @map("product_name")
+  sku               String
+  quantity          Int
+  returnedQty       Int    @default(0) @map("returned_qty")
+  unitPriceMinor    BigInt @map("unit_price_minor")
+  costPriceMinor    BigInt @map("cost_price_minor")
+  lineDiscountMinor BigInt @default(0) @map("line_discount_minor")
+  lineTotalMinor    BigInt @map("line_total_minor")
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([saleId], map: "idx_sale_items_sale")
+  @@map("sale_items")
+}
+
+model SalePayment {
+  id               String   @id
+  saleId           String   @map("sale_id")
+  shiftId          String?  @map("shift_id")
+  method           String
+  paymentAccountId String   @map("payment_account_id")
+  amountMinor      BigInt   @map("amount_minor")
+  tenderedMinor    BigInt   @default(0) @map("tendered_minor")
+  changeMinor      BigInt   @default(0) @map("change_minor")
+  reference        String?
+  isDueCollection  Boolean  @default(false) @map("is_due_collection")
+  paidAt           DateTime @default(now()) @map("paid_at") @db.Timestamptz(6)
+
+  sale           Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  shift          RegisterShift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  paymentAccount ChartAccount   @relation(fields: [paymentAccountId], references: [id], onDelete: Restrict)
+
+  @@index([saleId], map: "idx_sale_payments_sale")
+  @@index([shiftId], map: "idx_sale_payments_shift")
+  @@map("sale_payments")
+}
+
+model SaleReturn {
+  id                String   @id
+  returnNo          String   @unique @map("return_no")
+  saleId            String   @map("sale_id")
+  shiftId           String?  @map("shift_id")
+  refundMethod      String   @map("refund_method")
+  refundAccountId   String   @map("refund_account_id")
+  subtotalMinor     BigInt   @default(0) @map("subtotal_minor")
+  taxMinor          BigInt   @default(0) @map("tax_minor")
+  totalRefundMinor  BigInt   @default(0) @map("total_refund_minor")
+  costRestoredMinor BigInt   @default(0) @map("cost_restored_minor")
+  reason            String?
+  returnedAt        DateTime @default(now()) @map("returned_at") @db.Timestamptz(6)
+
+  sale          Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  shift         RegisterShift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  refundAccount ChartAccount   @relation(fields: [refundAccountId], references: [id], onDelete: Restrict)
+
+  @@index([saleId], map: "idx_sale_returns_sale")
+  @@map("sale_returns")
+}
+
+model Purchase {
+  id               String   @id
+  referenceNo      String   @unique @map("reference_no")
+  supplierId       String?  @map("supplier_id")
+  supplierName     String   @default("Direct Supplier") @map("supplier_name")
+  status           String
+  totalMinor       BigInt   @default(0) @map("total_minor")
+  paidMinor        BigInt   @default(0) @map("paid_minor")
+  dueMinor         BigInt   @default(0) @map("due_minor")
+  paymentAccountId String?  @map("payment_account_id")
+  notes            String?
+  purchasedAt      DateTime @default(now()) @map("purchased_at") @db.Timestamptz(6)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  supplier         Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  paymentAccount   ChartAccount?     @relation(fields: [paymentAccountId], references: [id], onDelete: Restrict)
+  items            PurchaseItem[]
+  supplierPayments SupplierPayment[]
+
+  @@index([purchasedAt], map: "idx_purchases_date")
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id             String @id
+  purchaseId     String @map("purchase_id")
+  productId      String @map("product_id")
+  productName    String @map("product_name")
+  sku            String
+  quantity       Int
+  unitCostMinor  BigInt @map("unit_cost_minor")
+  lineTotalMinor BigInt @map("line_total_minor")
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([purchaseId], map: "idx_purchase_items_purchase")
+  @@map("purchase_items")
+}
+
+model SupplierPayment {
+  id               String   @id
+  supplierId       String?  @map("supplier_id")
+  purchaseId       String?  @map("purchase_id")
+  paymentAccountId String   @map("payment_account_id")
+  amountMinor      BigInt   @map("amount_minor")
+  reference        String?
+  note             String?
+  paidAt           DateTime @default(now()) @map("paid_at") @db.Timestamptz(6)
+
+  supplier       Supplier?    @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  purchase       Purchase?    @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  paymentAccount ChartAccount @relation(fields: [paymentAccountId], references: [id], onDelete: Restrict)
+
+  @@map("supplier_payments")
+}
+
+model StockAdjustment {
+  id            String   @id
+  productId     String   @map("product_id")
+  qtyDelta      Int      @map("qty_delta")
+  unitCostMinor BigInt   @map("unit_cost_minor")
+  valueMinor    BigInt   @map("value_minor")
+  reason        String
+  adjustedAt    DateTime @default(now()) @map("adjusted_at") @db.Timestamptz(6)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@map("stock_adjustments")
+}
+
+model Stocktake {
+  id                    String   @id
+  stocktakeNo           String   @unique @map("stocktake_no")
+  categoryScope         String   @default("ALL") @map("category_scope")
+  conductedBy           String   @map("conducted_by")
+  itemsCounted          Int      @default(0) @map("items_counted")
+  varianceItems         Int      @default(0) @map("variance_items")
+  netQtyVariance        Int      @default(0) @map("net_qty_variance")
+  netValueVarianceMinor BigInt   @default(0) @map("net_value_variance_minor")
+  notes                 String?
+  completedAt           DateTime @default(now()) @map("completed_at") @db.Timestamptz(6)
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  items StocktakeItem[]
+
+  @@index([completedAt], map: "idx_stocktakes_completed")
+  @@map("stocktakes")
+}
+
+model StocktakeItem {
+  id                 String @id
+  stocktakeId        String @map("stocktake_id")
+  productId          String @map("product_id")
+  sku                String
+  productName        String @map("product_name")
+  expectedQty        Int    @map("expected_qty")
+  countedQty         Int    @map("counted_qty")
+  varianceQty        Int    @map("variance_qty")
+  unitCostMinor      BigInt @default(0) @map("unit_cost_minor")
+  varianceValueMinor BigInt @default(0) @map("variance_value_minor")
+
+  stocktake Stocktake @relation(fields: [stocktakeId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([stocktakeId], map: "idx_stocktake_items_stocktake")
+  @@map("stocktake_items")
+}
+
+model Expense {
+  id               String   @id
+  category         String   @default("OTHER")
+  description      String
+  vendorName       String?  @map("vendor_name")
+  amountMinor      BigInt   @map("amount_minor")
+  expenseAccountId String   @map("expense_account_id")
+  paymentAccountId String   @map("payment_account_id")
+  shiftId          String?  @map("shift_id")
+  spentAt          DateTime @default(now()) @map("spent_at") @db.Timestamptz(6)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  expenseAccount ChartAccount   @relation("ExpenseCategoryAccount", fields: [expenseAccountId], references: [id], onDelete: Restrict)
+  paymentAccount ChartAccount   @relation("ExpensePaymentAccount", fields: [paymentAccountId], references: [id], onDelete: Restrict)
+  shift          RegisterShift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+
+  @@index([spentAt], map: "idx_expenses_spent_at")
+  @@map("expenses")
+}
+
+model Role {
+  id          String   @id
+  code        String   @unique
+  name        String
+  description String?
+  permissions Json     @default("[]")
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  users User[]
+
+  @@map("roles")
+}
+
+model User {
+  id           String    @id
+  fullName     String    @map("full_name")
+  username     String    @unique
+  email        String?   @unique
+  phone        String?
+  passwordHash String    @map("password_hash")
+  roleId       String    @map("role_id")
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  role     Role          @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  sessions UserSession[]
+
+  @@index([roleId], map: "idx_users_role")
+  @@index([active], map: "idx_users_active")
+  @@map("users")
+}
+
+model UserSession {
+  tokenHash String   @id @map("token_hash")
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "idx_user_sessions_user")
+  @@index([expiresAt], map: "idx_user_sessions_expires")
+  @@map("user_sessions")
+}
+
+model RewardPointTransaction {
+  id           String   @id
+  customerId   String   @map("customer_id")
+  saleId       String?  @map("sale_id")
+  type         String
+  pointsDelta  Int      @map("points_delta")
+  balanceAfter Int      @map("balance_after")
+  valueMinor   BigInt   @default(0) @map("value_minor")
+  note         String
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  sale     Sale?    @relation(fields: [saleId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, createdAt], map: "idx_reward_tx_customer")
+  @@index([saleId], map: "idx_reward_tx_sale")
+  @@map("reward_point_transactions")
+}

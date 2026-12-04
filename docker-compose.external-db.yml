@@ -1,0 +1,16 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pinnacle-pos-app
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    ports:
+      - "${APP_PORT:-3002}:3002"
+    volumes:
+      - pinnacle_uploads:/app/public/uploads
+
+volumes:
+  pinnacle_uploads:
