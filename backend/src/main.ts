@@ -7,6 +7,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { AppErrorFilter } from './common/app-error.filter';
+import { setupSwagger, SWAGGER_PATH } from './swagger';
 
 loadEnv({ path: '.env.local' });
 loadEnv();
@@ -48,10 +49,15 @@ async function bootstrap() {
   app.useGlobalFilters(new AppErrorFilter());
   app.enableShutdownHooks();
 
+  const swaggerEnabled = setupSwagger(app);
+
   const port = Number(process.env.PORT) || 4000;
   const host = process.env.HOST || '0.0.0.0';
   await app.listen(port, host);
   console.log(`Pinnacle POS NestJS backend listening on http://${host}:${port}/api`);
+  if (swaggerEnabled) {
+    console.log(`Swagger API docs available at http://${host}:${port}/${SWAGGER_PATH}`);
+  }
 }
 
 bootstrap().catch((err) => {
