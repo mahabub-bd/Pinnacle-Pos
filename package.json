@@ -4,7 +4,8 @@
   "private": true,
   "description": "Pinnacle POS — Decoupled Next.js Frontend + NestJS Backend with Remote PostgreSQL",
   "scripts": {
-    "install:all": "pnpm --dir backend install && pnpm --dir frontend install",
+    "install:all": "pnpm install",
+    "dev": "pnpm -r --parallel run dev",
     "dev:backend": "pnpm --dir backend dev",
     "dev:frontend": "pnpm --dir frontend dev",
     "build:backend": "pnpm --dir backend build",

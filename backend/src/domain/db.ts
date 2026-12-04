@@ -1,9 +1,14 @@
-import 'dotenv/config';
+import { config as loadEnv } from 'dotenv';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { hashPassword } from './password';
 import { SYSTEM_ROLES, SYSTEM_ROLE_IDS } from './rbac';
 import { ACCOUNT_IDS } from './types';
+
+// Load env before any pool or Prisma client is created. Module-level imports
+// (e.g. prisma.ts) run before main.ts reads .env.local, so they need it here.
+loadEnv({ path: '.env.local' });
+loadEnv();
 
 export class AppError extends Error {
   readonly status: number;

@@ -68,7 +68,10 @@ export default function DashboardPage() {
 
   const trendStats = useMemo(() => {
     const rows = data?.dailyTrend ?? [];
-    const maxSales = Math.max(...rows.map((d) => Math.max(d.salesMinor, d.profitMinor)), 1);
+    const maxSales = Math.max(
+      ...rows.map((d) => Math.max(d.salesMinor, d.profitMinor, d.expensesMinor)),
+      1,
+    );
     const maxCount = Math.max(...rows.map((d) => d.count), 1);
     const total14dSales = rows.reduce((s, d) => s + d.salesMinor, 0);
     const total14dProfit = rows.reduce((s, d) => s + d.profitMinor, 0);
@@ -334,9 +337,7 @@ export default function DashboardPage() {
             <div>
               <h2 className="panel-title">14-Day Sales &amp; Gross Profit Performance</h2>
               <p className="text-[11px] text-fg-3">
-                14d Revenue {formatTaka(trendStats.total14dSales)} · Gross Profit{' '}
-                {formatTaka(trendStats.total14dProfit)} · Expenses{' '}
-                {formatTaka(trendStats.total14dExpenses)} ({trendStats.total14dOrders} orders)
+                Last 14 days · {trendStats.total14dOrders} orders
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -374,16 +375,42 @@ export default function DashboardPage() {
           </div>
           <div className="panel-body">
             {trendMode === 'revenue' ? (
-              <div className="mb-2 flex items-center gap-4 text-[11px] text-fg-3">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block h-2.5 w-2.5 rounded-sm bg-accent" />
-                  Net Sales
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block h-2.5 w-2.5 rounded-sm bg-ok/75" />
-                  Gross Profit
-                </span>
-              </div>
+              <>
+                <div className="mb-3 grid grid-cols-3 gap-2">
+                  <div className="rounded border border-line p-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-fg-3">Net Sales</div>
+                    <div className="mono-num mt-0.5 text-base font-semibold text-fg">
+                      {formatTaka(trendStats.total14dSales)}
+                    </div>
+                  </div>
+                  <div className="rounded border border-line p-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-fg-3">Gross Profit</div>
+                    <div className="mono-num mt-0.5 text-base font-semibold text-fg">
+                      {formatTaka(trendStats.total14dProfit)}
+                    </div>
+                  </div>
+                  <div className="rounded border border-line p-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-fg-3">Expenses</div>
+                    <div className="mono-num mt-0.5 text-base font-semibold text-fg">
+                      {formatTaka(trendStats.total14dExpenses)}
+                    </div>
+                  </div>
+                </div>
+                <div className="mb-2 flex items-center gap-4 text-[11px] text-fg-3">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-sm bg-accent" />
+                    Net Sales
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-sm bg-accent-bright" />
+                    Gross Profit
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-sm bg-danger" />
+                    Expenses
+                  </span>
+                </div>
+              </>
             ) : null}
             <div className="flex h-48 items-end gap-1.5 pt-2">
               {(data?.dailyTrend ?? []).map((day) => {
@@ -407,14 +434,11 @@ export default function DashboardPage() {
                   );
                 }
 
-                const salesPct =
-                  day.salesMinor > 0
-                    ? Math.max(8, Math.round((day.salesMinor / trendStats.maxSales) * 100))
-                    : 5;
-                const profitPct =
-                  day.profitMinor > 0
-                    ? Math.max(6, Math.round((day.profitMinor / trendStats.maxSales) * 100))
-                    : 4;
+                const pctOf = (v: number, min: number) =>
+                  v > 0 ? Math.max(min, Math.round((v / trendStats.maxSales) * 100)) : 3;
+                const salesPct = pctOf(day.salesMinor, 6);
+                const profitPct = pctOf(day.profitMinor, 5);
+                const expPct = pctOf(day.expensesMinor, 5);
 
                 return (
                   <div key={day.day} className="group flex flex-1 flex-col items-center gap-1.5">
@@ -425,16 +449,22 @@ export default function DashboardPage() {
                       )} · Exp ${formatTaka(day.expensesMinor)} (${day.count} orders)`}
                     >
                       <div
-                        className={`w-1/2 max-w-4 rounded-t transition-all ${
-                          day.salesMinor > 0 ? 'bg-accent/85 group-hover:bg-accent' : 'bg-surface-3'
+                        className={`w-1/3 max-w-3 rounded-t transition-all ${
+                          day.salesMinor > 0 ? 'bg-accent group-hover:opacity-80' : 'bg-surface-3'
                         }`}
                         style={{ height: `${salesPct}%` }}
                       />
                       <div
-                        className={`w-1/2 max-w-4 rounded-t transition-all ${
-                          day.profitMinor > 0 ? 'bg-ok/75 group-hover:bg-ok' : 'bg-surface-3/60'
+                        className={`w-1/3 max-w-3 rounded-t transition-all ${
+                          day.profitMinor > 0 ? 'bg-accent-bright group-hover:opacity-80' : 'bg-surface-3'
                         }`}
                         style={{ height: `${profitPct}%` }}
+                      />
+                      <div
+                        className={`w-1/3 max-w-3 rounded-t transition-all ${
+                          day.expensesMinor > 0 ? 'bg-danger group-hover:opacity-80' : 'bg-surface-3'
+                        }`}
+                        style={{ height: `${expPct}%` }}
                       />
                     </div>
                     <span className="font-mono text-[9px] text-fg-3">
