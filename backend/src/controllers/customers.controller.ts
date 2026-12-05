@@ -8,12 +8,13 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequireAnyPermission, RequirePermission } from '../common/auth.guard';
 import { CurrentUser } from '../common/current-user.decorator';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
 import { adjustCustomerPoints, getCustomerPointsDetail } from '../domain/loyalty-service';
 import { createCustomer, listCustomers } from '../domain/pos-service';
-import type { UserAccount } from '../domain/types';
+import type { Customer, UserAccount } from '../domain/types';
 
 @ApiTags('Customers')
 @ApiCookieAuth(SESSION_COOKIE_NAME)
@@ -30,6 +31,18 @@ export class CustomersController {
 
   @Post()
   @RequireAnyPermission(['customers:manage', 'pos:sell'])
+  @AuditEvent({
+    action: 'CUSTOMER_CREATE',
+    module: 'CUSTOMERS',
+    entityType: 'Customer',
+    getEntityId: ({ response }) => (response as Customer | undefined)?.id ?? null,
+    getEntityLabel: ({ response, body }) =>
+      (response as Customer | undefined)?.name ?? (typeof body.name === 'string' ? body.name : null),
+    getSummary: ({ response, body }) => {
+      const c = response as Customer | undefined;
+      return c ? `Created customer "${c.name}"` : `Created customer "${String(body.name ?? '')}"`;
+    },
+  })
   @ApiOperation({ summary: 'Create a new customer' })
   @ApiBody({
     schema: {
@@ -60,6 +73,24 @@ export class CustomersController {
 
   @Post(':id/points')
   @RequirePermission('customers:manage')
+  @AuditEvent({
+    action: 'LOYALTY_ADJUST',
+    module: 'CUSTOMERS',
+    entityType: 'Customer',
+    getEntityId: ({ params }) => params.id ?? null,
+    getEntityLabel: ({ response }) => {
+      const res = response as { customer?: { name?: string } } | undefined;
+      return res?.customer?.name ?? null;
+    },
+    getSummary: ({ body, params, response }) => {
+      const res = response as { customer?: { name?: string; rewardPoints?: number } } | undefined;
+      const delta = Number(body.pointsDelta ?? 0);
+      const sign = delta > 0 ? `+${delta}` : String(delta);
+      const name = res?.customer?.name ?? params.id;
+      const bal = res?.customer?.rewardPoints;
+      return `Adjusted loyalty points for ${name} by ${sign} pts${bal !== undefined ? ` (balance: ${bal} pts)` : ''}`;
+    },
+  })
   @ApiOperation({ summary: 'Manually adjust customer loyalty points' })
   @ApiParam({ name: 'id', description: 'Customer ID' })
   @ApiBody({

@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  type LucideIcon,
   ShoppingCart,
   AlertTriangle,
   ArrowUpRight,
@@ -33,6 +34,77 @@ import {
   type Sale,
   type StoreSettings,
 } from '@/lib/types';
+
+type StatTone = 'default' | 'accent' | 'ok' | 'warn' | 'danger';
+
+const STAT_TONE_CLASS: Record<StatTone, string> = {
+  default: 'text-fg',
+  accent: 'text-accent',
+  ok: 'text-ok',
+  warn: 'text-warn',
+  danger: 'text-danger',
+};
+
+/** One stat card: icon + label, optional badge, big value, footer row. */
+function StatCard({
+  label,
+  icon: Icon,
+  value,
+  tone = 'default',
+  badge,
+  footer,
+  href,
+  compact = false,
+  className: extraClass = '',
+}: {
+  label: string;
+  icon: LucideIcon;
+  value: string;
+  tone?: StatTone;
+  badge?: ReactNode;
+  footer?: ReactNode;
+  href?: string;
+  compact?: boolean;
+  className?: string;
+}) {
+  const body = (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-surface-2 text-fg-3 transition-colors group-hover:text-accent">
+            <Icon className="h-3.5 w-3.5" />
+          </span>
+          <span className="truncate font-mono text-[10px] uppercase tracking-[0.11em] text-fg-3">
+            {label}
+          </span>
+        </div>
+        {badge}
+      </div>
+      <div
+        className={`mono-num font-bold ${compact ? 'mt-2 text-lg' : 'mt-3 text-2xl'} ${STAT_TONE_CLASS[tone]}`}
+      >
+        {value}
+      </div>
+      {footer ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-2.5 text-[11px] text-fg-3">
+          {footer}
+        </div>
+      ) : null}
+    </>
+  );
+
+  const className = `panel group flex flex-col ${compact ? 'p-3.5' : 'p-4'} transition-colors ${
+    href ? 'hover:border-accent' : ''
+  } ${extraClass}`;
+
+  return href ? (
+    <Link href={href} className={className}>
+      {body}
+    </Link>
+  ) : (
+    <div className={className}>{body}</div>
+  );
+}
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardSummary | null>(null);
@@ -68,7 +140,10 @@ export default function DashboardPage() {
 
   const trendStats = useMemo(() => {
     const rows = data?.dailyTrend ?? [];
-    const maxSales = Math.max(...rows.map((d) => Math.max(d.salesMinor, d.profitMinor)), 1);
+    const maxSales = Math.max(
+      ...rows.map((d) => Math.max(d.salesMinor, d.profitMinor, d.expensesMinor)),
+      1,
+    );
     const maxCount = Math.max(...rows.map((d) => d.count), 1);
     const total14dSales = rows.reduce((s, d) => s + d.salesMinor, 0);
     const total14dProfit = rows.reduce((s, d) => s + d.profitMinor, 0);
@@ -154,17 +229,13 @@ export default function DashboardPage() {
 
       {/* Primary 4 Executive KPIs */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="panel p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.11em] text-fg-3">
-              Today&apos;s Net Sales
-            </span>
-            {data && data.kpis.salesDeltaPct !== null ? (
-              <span
-                className={`badge ${
-                  data.kpis.salesDeltaPct >= 0 ? 'badge-ok' : 'badge-warn'
-                }`}
-              >
+        <StatCard
+          label="Today's Net Sales"
+          icon={ShoppingCart}
+          value={data ? formatTaka(data.kpis.todaySalesMinor) : '—'}
+          badge={
+            data && data.kpis.salesDeltaPct !== null ? (
+              <span className={`badge ${data.kpis.salesDeltaPct >= 0 ? 'badge-ok' : 'badge-warn'}`}>
                 {data.kpis.salesDeltaPct >= 0 ? (
                   <TrendingUp className="h-3 w-3" />
                 ) : (
@@ -177,154 +248,132 @@ export default function DashboardPage() {
               <span className="font-mono text-[10px] text-fg-3">
                 Yest: {data ? formatTaka(data.kpis.yesterdaySalesMinor) : '—'}
               </span>
-            )}
-          </div>
-          <div className="mono-num mt-1.5 text-2xl font-bold text-fg">
-            {data ? formatTaka(data.kpis.todaySalesMinor) : '—'}
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-fg-3">
-            <span>
-              {data ? `${data.kpis.todaySalesCount} orders` : 'Loading…'} · Collected{' '}
-              {data ? formatTaka(data.kpis.todayCollectedMinor) : '—'}
-            </span>
-            {data && data.kpis.todayDiscountsMinor > 0 ? (
-              <span className="mono-num text-warn">
-                Disc: {formatTaka(data.kpis.todayDiscountsMinor)}
+            )
+          }
+          footer={
+            <>
+              <span>
+                {data ? `${data.kpis.todaySalesCount} orders` : 'Loading…'} · Collected{' '}
+                {data ? formatTaka(data.kpis.todayCollectedMinor) : '—'}
               </span>
-            ) : null}
-          </div>
-        </div>
+              {data && data.kpis.todayDiscountsMinor > 0 ? (
+                <span className="mono-num text-warn">
+                  Disc: {formatTaka(data.kpis.todayDiscountsMinor)}
+                </span>
+              ) : null}
+            </>
+          }
+        />
 
-        <div className="panel p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.11em] text-fg-3">
-              Month-to-Date Sales
-            </span>
+        <StatCard
+          label="Month-to-Date Sales"
+          icon={BarChart3}
+          tone="accent"
+          value={data ? formatTaka(data.kpis.mtdSalesMinor) : '—'}
+          badge={
             <span className="font-mono text-[10px] text-fg-3">
               Avg: {data ? formatTaka(data.kpis.avgOrderValueMinor) : '—'}
             </span>
-          </div>
-          <div className="mono-num mt-1.5 text-2xl font-bold text-accent">
-            {data ? formatTaka(data.kpis.mtdSalesMinor) : '—'}
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-fg-3">
-            <span>{data ? `${data.kpis.mtdSalesCount} orders this month` : 'Loading…'}</span>
-            <span className="mono-num text-ok">
-              GP: {data ? formatTaka(data.kpis.mtdProfitMinor) : '—'}
-            </span>
-          </div>
-        </div>
+          }
+          footer={
+            <>
+              <span>{data ? `${data.kpis.mtdSalesCount} orders this month` : 'Loading…'}</span>
+              <span className="mono-num text-ok">
+                GP: {data ? formatTaka(data.kpis.mtdProfitMinor) : '—'}
+              </span>
+            </>
+          }
+        />
 
-        <div className="panel p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.11em] text-fg-3">
-              Net Profit (Ledger P&amp;L)
-            </span>
-            <span className="badge">
-              {data ? `${data.kpis.grossMarginPct}% GM` : '—'}
-            </span>
-          </div>
-          <div
-            className={`mono-num mt-1.5 text-2xl font-bold ${
-              (data?.kpis.netProfitMinor ?? 0) >= 0 ? 'text-ok' : 'text-danger'
-            }`}
-          >
-            {data ? formatTaka(data.kpis.netProfitMinor) : '—'}
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-fg-3">
-            <span>
-              GP: {data ? formatTaka(data.kpis.grossProfitMinor) : '—'}
-            </span>
-            <span className="text-danger">
-              OpEx: {data ? formatTaka(data.kpis.operatingExpensesMinor) : '—'}
-            </span>
-          </div>
-        </div>
+        <StatCard
+          label="Net Profit (Ledger P&L)"
+          icon={Wallet}
+          tone={(data?.kpis.netProfitMinor ?? 0) >= 0 ? 'ok' : 'danger'}
+          value={data ? formatTaka(data.kpis.netProfitMinor) : '—'}
+          badge={<span className="badge">{data ? `${data.kpis.grossMarginPct}% GM` : '—'}</span>}
+          footer={
+            <>
+              <span>GP: {data ? formatTaka(data.kpis.grossProfitMinor) : '—'}</span>
+              <span className="text-danger">
+                OpEx: {data ? formatTaka(data.kpis.operatingExpensesMinor) : '—'}
+              </span>
+            </>
+          }
+        />
 
-        <div className="panel p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.11em] text-fg-3">
-              Liquid Cash &amp; Bank
-            </span>
-            <Link href="/accounts" className="text-[11px] font-medium text-accent hover:underline">
-              1000–1040
-            </Link>
-          </div>
-          <div className="mono-num mt-1.5 text-2xl font-bold text-ok">
-            {data ? formatTaka(data.kpis.totalLiquidCashMinor) : '—'}
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-fg-3">
-            <span>Cash Drawer (1000): {data ? formatTaka(data.kpis.cashOnHandMinor) : '—'}</span>
-            <span>{data ? `${data.paymentAccounts.length} accts` : ''}</span>
-          </div>
-        </div>
+        <StatCard
+          label="Liquid Cash & Bank"
+          icon={CreditCard}
+          tone="ok"
+          href="/accounts"
+          value={data ? formatTaka(data.kpis.totalLiquidCashMinor) : '—'}
+          badge={<span className="font-mono text-[10px] text-accent">1000–1040</span>}
+          footer={
+            <>
+              <span>Cash Drawer (1000): {data ? formatTaka(data.kpis.cashOnHandMinor) : '—'}</span>
+              <span>{data ? `${data.paymentAccounts.length} accts` : ''}</span>
+            </>
+          }
+        />
       </div>
 
       {/* Secondary 5 Balance Sheet & Store Metrics Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        <Link href="/inventory" className="panel group p-3.5 transition-colors hover:border-accent">
-          <div className="flex items-center justify-between text-fg-3">
-            <span className="font-mono text-[10px] uppercase tracking-wider">Inventory (1200)</span>
-            <Package className="h-3.5 w-3.5 group-hover:text-accent" />
-          </div>
-          <div className="mono-num mt-1 text-lg font-semibold text-fg">
-            {data ? formatTaka(data.kpis.inventoryValueMinor) : '—'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-fg-3">
-            {data ? `${data.kpis.totalUnitsOnHand} units · ${data.kpis.activeProducts} SKUs` : '—'}
-          </div>
-        </Link>
+        <StatCard
+          compact
+          href="/inventory"
+          label="Inventory (1200)"
+          icon={Package}
+          value={data ? formatTaka(data.kpis.inventoryValueMinor) : '—'}
+          footer={
+            <span>
+              {data ? `${data.kpis.totalUnitsOnHand} units · ${data.kpis.activeProducts} SKUs` : '—'}
+            </span>
+          }
+        />
 
-        <Link href="/sales" className="panel group p-3.5 transition-colors hover:border-accent">
-          <div className="flex items-center justify-between text-fg-3">
-            <span className="font-mono text-[10px] uppercase tracking-wider">Receivables (1100)</span>
-            <ArrowUpRight className="h-3.5 w-3.5 group-hover:text-accent" />
-          </div>
-          <div className="mono-num mt-1 text-lg font-semibold text-warn">
-            {data ? formatTaka(data.kpis.receivablesMinor) : '—'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-fg-3">Customer credit due</div>
-        </Link>
+        <StatCard
+          compact
+          href="/sales"
+          label="Receivables (1100)"
+          icon={ArrowUpRight}
+          tone="warn"
+          value={data ? formatTaka(data.kpis.receivablesMinor) : '—'}
+          footer={<span>Customer credit due</span>}
+        />
 
-        <Link href="/purchases" className="panel group p-3.5 transition-colors hover:border-accent">
-          <div className="flex items-center justify-between text-fg-3">
-            <span className="font-mono text-[10px] uppercase tracking-wider">Payables (2000)</span>
-            <Truck className="h-3.5 w-3.5 group-hover:text-accent" />
-          </div>
-          <div className="mono-num mt-1 text-lg font-semibold text-fg">
-            {data ? formatTaka(data.kpis.payablesMinor) : '—'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-fg-3">Supplier AP balance</div>
-        </Link>
+        <StatCard
+          compact
+          href="/purchases"
+          label="Payables (2000)"
+          icon={Truck}
+          value={data ? formatTaka(data.kpis.payablesMinor) : '—'}
+          footer={<span>Supplier AP balance</span>}
+        />
 
-        <Link href="/reports" className="panel group p-3.5 transition-colors hover:border-accent">
-          <div className="flex items-center justify-between text-fg-3">
-            <span className="font-mono text-[10px] uppercase tracking-wider">VAT &amp; Discounts</span>
-            <BookOpen className="h-3.5 w-3.5 group-hover:text-accent" />
-          </div>
-          <div className="mono-num mt-1 text-lg font-semibold text-fg">
-            {data ? formatTaka(data.kpis.vatPayableMinor) : '—'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-fg-3">
-            Discounts (4090): {data ? formatTaka(data.kpis.salesDiscountsMinor) : '—'}
-          </div>
-        </Link>
+        <StatCard
+          compact
+          href="/reports"
+          label="VAT & Discounts"
+          icon={BookOpen}
+          value={data ? formatTaka(data.kpis.vatPayableMinor) : '—'}
+          footer={
+            <span>Discounts (4090): {data ? formatTaka(data.kpis.salesDiscountsMinor) : '—'}</span>
+          }
+        />
 
-        <Link
+        <StatCard
+          compact
           href="/customers"
-          className="panel group col-span-2 p-3.5 transition-colors hover:border-accent sm:col-span-1"
-        >
-          <div className="flex items-center justify-between text-fg-3">
-            <span className="font-mono text-[10px] uppercase tracking-wider">Loyalty &amp; CRM</span>
-            <Gift className="h-3.5 w-3.5 group-hover:text-accent" />
-          </div>
-          <div className="mono-num mt-1 text-lg font-semibold text-accent">
-            {data ? `${data.kpis.totalRewardPointsLiability.toLocaleString()} pts` : '—'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-fg-3">
-            {data ? `${data.kpis.totalCustomers} active customers` : '—'}
-          </div>
-        </Link>
+          label="Loyalty & CRM"
+          icon={Gift}
+          tone="accent"
+          className="col-span-2 sm:col-span-1"
+          value={data ? `${data.kpis.totalRewardPointsLiability.toLocaleString()} pts` : '—'}
+          footer={
+            <span>{data ? `${data.kpis.totalCustomers} active customers` : '—'}</span>
+          }
+        />
       </div>
 
       {/* Main Analytics Row: 14-Day Chart + Payment Liquidity & Mix */}
@@ -334,9 +383,7 @@ export default function DashboardPage() {
             <div>
               <h2 className="panel-title">14-Day Sales &amp; Gross Profit Performance</h2>
               <p className="text-[11px] text-fg-3">
-                14d Revenue {formatTaka(trendStats.total14dSales)} · Gross Profit{' '}
-                {formatTaka(trendStats.total14dProfit)} · Expenses{' '}
-                {formatTaka(trendStats.total14dExpenses)} ({trendStats.total14dOrders} orders)
+                Last 14 days · {trendStats.total14dOrders} orders
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -374,24 +421,50 @@ export default function DashboardPage() {
           </div>
           <div className="panel-body">
             {trendMode === 'revenue' ? (
-              <div className="mb-2 flex items-center gap-4 text-[11px] text-fg-3">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block h-2.5 w-2.5 rounded-sm bg-accent" />
-                  Net Sales
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block h-2.5 w-2.5 rounded-sm bg-ok/75" />
-                  Gross Profit
-                </span>
-              </div>
+              <>
+                <div className="mb-3 grid grid-cols-3 gap-2">
+                  <div className="rounded border border-line p-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-fg-3">Net Sales</div>
+                    <div className="mono-num mt-0.5 text-base font-semibold text-fg">
+                      {formatTaka(trendStats.total14dSales)}
+                    </div>
+                  </div>
+                  <div className="rounded border border-line p-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-fg-3">Gross Profit</div>
+                    <div className="mono-num mt-0.5 text-base font-semibold text-fg">
+                      {formatTaka(trendStats.total14dProfit)}
+                    </div>
+                  </div>
+                  <div className="rounded border border-line p-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-fg-3">Expenses</div>
+                    <div className="mono-num mt-0.5 text-base font-semibold text-fg">
+                      {formatTaka(trendStats.total14dExpenses)}
+                    </div>
+                  </div>
+                </div>
+                <div className="mb-2 flex items-center gap-4 text-[11px] text-fg-3">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-sm bg-accent" />
+                    Net Sales
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-sm bg-accent-bright" />
+                    Gross Profit
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-sm bg-danger" />
+                    Expenses
+                  </span>
+                </div>
+              </>
             ) : null}
-            <div className="flex h-48 items-end gap-1.5 pt-2">
+            <div className="flex h-64 items-end gap-1.5">
               {(data?.dailyTrend ?? []).map((day) => {
                 if (trendMode === 'orders') {
                   const pct = day.count > 0 ? Math.max(8, Math.round((day.count / trendStats.maxCount) * 100)) : 5;
                   return (
-                    <div key={day.day} className="group flex flex-1 flex-col items-center gap-1.5">
-                      <div className="relative flex h-36 w-full items-end justify-center">
+                    <div key={day.day} className="group flex h-full flex-1 flex-col items-center gap-1.5">
+                      <div className="relative flex min-h-0 flex-1 w-full items-end justify-center">
                         <div
                           className={`w-full max-w-8 rounded-t transition-all ${
                             day.count > 0 ? 'bg-accent/85 group-hover:bg-accent' : 'bg-surface-3'
@@ -407,34 +480,37 @@ export default function DashboardPage() {
                   );
                 }
 
-                const salesPct =
-                  day.salesMinor > 0
-                    ? Math.max(8, Math.round((day.salesMinor / trendStats.maxSales) * 100))
-                    : 5;
-                const profitPct =
-                  day.profitMinor > 0
-                    ? Math.max(6, Math.round((day.profitMinor / trendStats.maxSales) * 100))
-                    : 4;
+                const pctOf = (v: number, min: number) =>
+                  v > 0 ? Math.max(min, Math.round((v / trendStats.maxSales) * 100)) : 0;
+                const salesPct = pctOf(day.salesMinor, 6);
+                const profitPct = pctOf(day.profitMinor, 5);
+                const expPct = pctOf(day.expensesMinor, 5);
 
                 return (
-                  <div key={day.day} className="group flex flex-1 flex-col items-center gap-1.5">
+                  <div key={day.day} className="group flex h-full flex-1 flex-col items-center gap-1.5">
                     <div
-                      className="relative flex h-36 w-full items-end justify-center gap-0.5"
+                      className="relative flex min-h-0 flex-1 w-full items-end justify-center gap-0.5"
                       title={`${day.label}: Sales ${formatTaka(day.salesMinor)} · GP ${formatTaka(
                         day.profitMinor,
                       )} · Exp ${formatTaka(day.expensesMinor)} (${day.count} orders)`}
                     >
                       <div
-                        className={`w-1/2 max-w-4 rounded-t transition-all ${
-                          day.salesMinor > 0 ? 'bg-accent/85 group-hover:bg-accent' : 'bg-surface-3'
+                        className={`w-1/3 max-w-3 rounded-t transition-all ${
+                          day.salesMinor > 0 ? 'bg-accent group-hover:opacity-80' : 'bg-transparent'
                         }`}
                         style={{ height: `${salesPct}%` }}
                       />
                       <div
-                        className={`w-1/2 max-w-4 rounded-t transition-all ${
-                          day.profitMinor > 0 ? 'bg-ok/75 group-hover:bg-ok' : 'bg-surface-3/60'
+                        className={`w-1/3 max-w-3 rounded-t transition-all ${
+                          day.profitMinor > 0 ? 'bg-accent-bright group-hover:opacity-80' : 'bg-transparent'
                         }`}
                         style={{ height: `${profitPct}%` }}
+                      />
+                      <div
+                        className={`w-1/3 max-w-3 rounded-t transition-all ${
+                          day.expensesMinor > 0 ? 'bg-danger group-hover:opacity-80' : 'bg-transparent'
+                        }`}
+                        style={{ height: `${expPct}%` }}
                       />
                     </div>
                     <span className="font-mono text-[9px] text-fg-3">

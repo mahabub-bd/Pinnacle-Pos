@@ -56,6 +56,7 @@ export function createSwaggerDocument(app: NestExpressApplication) {
     .addTag('Settings', 'Store branding, invoice prefix, tax, and loyalty configuration')
     .addTag('Users', 'Staff user accounts')
     .addTag('Roles', 'RBAC roles and permission sets')
+    .addTag('Audit Logs', 'Immutable activity trail of user actions and security events')
     .addTag('Uploads', 'Product image uploads (AWS S3 or local fallback)')
     .build();
 

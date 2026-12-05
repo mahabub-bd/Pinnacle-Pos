@@ -17,7 +17,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { RequireAuth } from '../common/auth.guard';
+import { AuditEvent } from '../common/audit.decorator';
+import { type AuthenticatedRequest, RequireAuth } from '../common/auth.guard';
 import { CurrentUser } from '../common/current-user.decorator';
 import {
   getSessionCookieOptions,
@@ -46,6 +47,35 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @AuditEvent({
+    action: 'AUTH_LOGIN',
+    failureAction: 'AUTH_LOGIN_FAILED',
+    module: 'AUTH',
+    entityType: 'Session',
+    getActor: ({ body, response }) => {
+      const user = (response as { user?: UserAccount } | undefined)?.user;
+      if (user) return user;
+      const attempted = String(body.identifier ?? body.username ?? '').trim();
+      return {
+        id: null,
+        fullName: attempted || 'Unknown',
+        username: attempted || null,
+        roleCode: null,
+      };
+    },
+    getEntityId: ({ response }) => (response as { user?: UserAccount } | undefined)?.user?.id ?? null,
+    getEntityLabel: ({ body, response }) =>
+      (response as { user?: UserAccount } | undefined)?.user?.username ??
+      (String(body.identifier ?? body.username ?? '').trim() || null),
+    getSummary: ({ response }) => {
+      const u = (response as { user?: UserAccount } | undefined)?.user;
+      return u ? `${u.fullName} (@${u.username}) signed in` : 'User signed in';
+    },
+    getFailureSummary: ({ body }) => {
+      const attempted = String(body.identifier ?? body.username ?? '').trim() || 'unknown';
+      return `Failed sign-in attempt for "${attempted}"`;
+    },
+  })
   @ApiOperation({
     summary: 'Sign in with username/email and password',
     description: `Sets the HttpOnly \`${SESSION_COOKIE_NAME}\` session cookie on success.`,
@@ -77,6 +107,17 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
+  @AuditEvent({
+    action: 'AUTH_LOGOUT',
+    module: 'AUTH',
+    entityType: 'Session',
+    getEntityId: ({ req }) => req.user?.id ?? null,
+    getEntityLabel: ({ req }) => req.user?.username ?? null,
+    getSummary: ({ req }) =>
+      req.user
+        ? `${req.user.fullName} (@${req.user.username}) signed out`
+        : 'Session signed out',
+  })
   @ApiOperation({ summary: 'Sign out and clear the active session cookie' })
   @ApiResponse({ status: 200, schema: { example: { ok: true } } })
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -84,6 +125,8 @@ export class AuthController {
       typeof req.cookies?.[SESSION_COOKIE_NAME] === 'string'
         ? req.cookies[SESSION_COOKIE_NAME]
         : undefined;
+    const user = await getUserFromSessionToken(token);
+    (req as AuthenticatedRequest).user = user;
     await logoutSessionToken(token);
     const cookieOptions = getSessionCookieOptions();
     res.clearCookie(SESSION_COOKIE_NAME, cookieOptions);
@@ -92,6 +135,17 @@ export class AuthController {
 
   @Patch('password')
   @RequireAuth()
+  @AuditEvent({
+    action: 'AUTH_PASSWORD_CHANGE',
+    module: 'AUTH',
+    entityType: 'User',
+    getEntityId: ({ req }) => req.user?.id ?? null,
+    getEntityLabel: ({ req }) => req.user?.username ?? null,
+    getSummary: ({ req }) =>
+      req.user
+        ? `${req.user.fullName} (@${req.user.username}) changed their password`
+        : 'Password updated',
+  })
   @ApiCookieAuth(SESSION_COOKIE_NAME)
   @ApiOperation({ summary: 'Change the signed-in user password' })
   @ApiBody({

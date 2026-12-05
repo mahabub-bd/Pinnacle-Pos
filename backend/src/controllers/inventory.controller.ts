@@ -7,8 +7,10 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequireAnyPermission, RequirePermission } from '../common/auth.guard';
 import { CurrentUser } from '../common/current-user.decorator';
+import { formatAuditMinor } from '../domain/audit-service';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
 import {
   createStocktake,
@@ -16,7 +18,7 @@ import {
   listStockMovements,
   listStocktakes,
 } from '../domain/inventory-service';
-import type { StockMovementType, UserAccount } from '../domain/types';
+import type { StockMovementType, Stocktake, UserAccount } from '../domain/types';
 
 @ApiTags('Inventory')
 @ApiCookieAuth(SESSION_COOKIE_NAME)
@@ -69,6 +71,18 @@ export class InventoryController {
 
   @Post('stocktakes')
   @RequirePermission('products:manage')
+  @AuditEvent({
+    action: 'STOCKTAKE_CREATE',
+    module: 'INVENTORY',
+    entityType: 'Stocktake',
+    getEntityId: ({ response }) => (response as Stocktake | undefined)?.id ?? null,
+    getEntityLabel: ({ response }) => (response as Stocktake | undefined)?.stocktakeNo ?? null,
+    getSummary: ({ response }) => {
+      const st = response as Stocktake | undefined;
+      if (!st) return 'Submitted physical stocktake';
+      return `Completed stocktake ${st.stocktakeNo} (${st.itemsCounted} items, ${st.varianceItems} variances, net value ${formatAuditMinor(st.netValueVarianceMinor)})`;
+    },
+  })
   @ApiOperation({ summary: 'Submit a physical stocktake and reconcile variances' })
   @ApiBody({
     schema: {

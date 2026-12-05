@@ -498,8 +498,9 @@ model User {
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  role     Role          @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  sessions UserSession[]
+  role      Role          @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  sessions  UserSession[]
+  auditLogs AuditLog[]
 
   @@index([roleId], map: "idx_users_role")
   @@index([active], map: "idx_users_active")
@@ -537,4 +538,34 @@ model RewardPointTransaction {
   @@index([customerId, createdAt], map: "idx_reward_tx_customer")
   @@index([saleId], map: "idx_reward_tx_sale")
   @@map("reward_point_transactions")
+}
+
+model AuditLog {
+  id            String   @id
+  actorId       String?  @map("actor_id")
+  actorName     String   @map("actor_name")
+  actorUsername String?  @map("actor_username")
+  actorRole     String?  @map("actor_role")
+  action        String
+  module        String
+  entityType    String   @map("entity_type")
+  entityId      String?  @map("entity_id")
+  entityLabel   String?  @map("entity_label")
+  summary       String
+  status        String   @default("SUCCESS")
+  method        String?
+  path          String?
+  ipAddress     String?  @map("ip_address")
+  userAgent     String?  @map("user_agent")
+  metadata      Json?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)], map: "idx_audit_logs_created_at")
+  @@index([module, createdAt(sort: Desc)], map: "idx_audit_logs_module_created")
+  @@index([actorId, createdAt(sort: Desc)], map: "idx_audit_logs_actor_created")
+  @@index([entityType, entityId], map: "idx_audit_logs_entity")
+  @@index([action], map: "idx_audit_logs_action")
+  @@map("audit_logs")
 }
