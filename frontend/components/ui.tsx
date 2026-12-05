@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { CheckCircle2, AlertCircle, Printer, X } from 'lucide-react';
+import { resolveAssetUrl } from '@/lib/api-client';
 import { formatDateTime, formatTaka } from '@/lib/format';
 import { PAYMENT_METHOD_LABEL, type Sale, type StoreSettings } from '@/lib/types';
 
@@ -174,6 +175,18 @@ export function ReceiptModal({
     <Modal open={Boolean(sale)} title={`Receipt ${sale.receiptNo}`} onClose={onClose} maxWidth="max-w-md">
       <div className="thermal-receipt-print rounded-md border border-dashed border-line-strong bg-white p-5 font-mono text-xs text-neutral-900">
         <div className="border-b border-dashed border-neutral-400 pb-3 text-center">
+          {settings?.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={resolveAssetUrl(settings.logoUrl)}
+              alt=""
+              // A missing logo must not leave a broken-image icon on a printed receipt.
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+              className="mx-auto mb-2 h-12 w-auto max-w-[70%] object-contain"
+            />
+          ) : null}
           <div className="text-sm font-bold uppercase tracking-wide">
             {settings?.storeName || 'Pinnacle POS Mart'}
           </div>

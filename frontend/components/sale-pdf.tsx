@@ -1,9 +1,32 @@
 'use client';
 
 import { useState } from 'react';
-import { Document, Page, StyleSheet, Text, View, pdf } from '@react-pdf/renderer';
+import { Document, Image, Page, StyleSheet, Text, View, pdf } from '@react-pdf/renderer';
 import { FileDown, Loader2 } from 'lucide-react';
+import { resolveAssetUrl } from '@/lib/api-client';
 import { PAYMENT_METHOD_LABEL, type Sale, type StoreSettings } from '@/lib/types';
+
+/**
+ * Fetches the store logo and inlines it as a data URI. react-pdf loads `src`
+ * itself and a failed load can sink the whole render, so resolving it here means
+ * a missing or CORS-blocked logo degrades to "no logo" instead of a broken PDF.
+ */
+async function loadLogoDataUrl(logoUrl: string | null | undefined): Promise<string | null> {
+  if (!logoUrl) return null;
+  try {
+    const response = await fetch(resolveAssetUrl(logoUrl));
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Money for the PDF. The built-in PDF fonts are WinAnsi, so a non-Latin symbol
@@ -82,6 +105,7 @@ const styles = StyleSheet.create({
   colTotal: { width: '16%', textAlign: 'right' },
   itemName: { fontFamily: 'Helvetica-Bold' },
   itemSku: { color: MUTED, fontSize: 7.5, marginTop: 1 },
+  logo: { width: 110, height: 38, objectFit: 'contain', marginBottom: 6 },
   totalsWrap: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
   totalsBox: { width: '52%' },
   totalLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 },
@@ -131,7 +155,15 @@ const styles = StyleSheet.create({
 });
 
 /** A4 invoice-style document covering the sale header, line items, totals and payments. */
-export function SaleDocument({ sale, settings }: { sale: Sale; settings: StoreSettings | null }) {
+export function SaleDocument({
+  sale,
+  settings,
+  logoDataUrl,
+}: {
+  sale: Sale;
+  settings: StoreSettings | null;
+  logoDataUrl?: string | null;
+}) {
   const subtotalMinor = sale.items.reduce((sum, item) => sum + item.lineTotalMinor, 0);
 
   return (
@@ -143,6 +175,7 @@ export function SaleDocument({ sale, settings }: { sale: Sale; settings: StoreSe
       <Page size="A4" style={styles.page}>
         <View style={styles.headerRow}>
           <View style={{ width: '58%' }}>
+            {logoDataUrl ? <Image src={logoDataUrl} style={styles.logo} /> : null}
             <Text style={styles.storeName}>{settings?.storeName || 'Pinnacle POS Mart'}</Text>
             {settings?.tagline ? <Text style={styles.storeLine}>{settings.tagline}</Text> : null}
             {settings?.address ? <Text style={styles.storeLine}>{settings.address}</Text> : null}
@@ -322,7 +355,10 @@ export default function SalePdfButton({
     setBusy(true);
     setError('');
     try {
-      const blob = await pdf(<SaleDocument sale={sale} settings={settings} />).toBlob();
+      const logoDataUrl = await loadLogoDataUrl(settings?.logoUrl);
+      const blob = await pdf(
+        <SaleDocument sale={sale} settings={settings} logoDataUrl={logoDataUrl} />,
+      ).toBlob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;

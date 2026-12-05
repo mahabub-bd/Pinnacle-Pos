@@ -1,42 +1,42 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  LayoutDashboard,
-  ShoppingCart,
-  Clock,
-  Receipt,
-  Users,
-  Package,
-  Tags,
-  Award,
-  Ruler,
-  Boxes,
-  Truck,
-  BookOpen,
-  Wallet,
-  FolderKanban,
-  BarChart3,
-  ShieldCheck,
-  ClipboardList,
-  Settings,
-  Sun,
-  Moon,
-  Menu,
-  X,
-  LogOut,
-  KeyRound,
-  ChevronUp,
-  Lock,
-} from 'lucide-react';
+import { useAuth } from '@/components/auth-provider';
+import { Modal, StatusBadge, ToastBanner, useToast } from '@/components/ui';
 import { posFetch, resolveAssetUrl } from '@/lib/api-client';
 import { formatTaka } from '@/lib/format';
 import { canAccessRoute, firstAllowedRoute, type PermissionKey } from '@/lib/rbac';
-import { useAuth } from '@/components/auth-provider';
-import { Modal, StatusBadge, ToastBanner, useToast } from '@/components/ui';
 import type { RegisterShift, StoreSettings } from '@/lib/types';
+import {
+  Award,
+  BarChart3,
+  BookOpen,
+  Boxes,
+  ChevronUp,
+  ClipboardList,
+  Clock,
+  FolderKanban,
+  KeyRound,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Menu,
+  Moon,
+  Package,
+  Receipt,
+  Ruler,
+  Settings,
+  ShieldCheck,
+  ShoppingCart,
+  Sun,
+  Tags,
+  Truck,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 interface NavItem {
   href: string;
@@ -154,7 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     posFetch<{ activeShift: RegisterShift | null }>('shifts')
       .then((res) => setActiveShift(res.activeShift))
-      .catch(() => {});
+      .catch(() => { });
   }, [pathname, user]);
 
   useEffect(() => {
@@ -165,7 +165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           if (s.storeName) setStoreName(s.storeName);
           setStoreLogoUrl(s.logoUrl ?? '');
         })
-        .catch(() => {});
+        .catch(() => { });
     };
     loadStoreName();
     window.addEventListener('pinnacle-settings-updated', loadStoreName);
@@ -249,9 +249,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen bg-bg text-fg">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-60 flex-col bg-deep text-deep-fg transition-transform lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-60 flex-col bg-deep text-deep-fg transition-transform lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-deep-line px-4 py-4">
           <Link href={firstAllowedRoute(user.permissions)} className="flex items-center gap-2.5">
@@ -270,9 +269,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="truncate text-sm font-semibold tracking-[-0.01em] text-deep-fg">
                 {storeName}
               </div>
-              <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-deep-fg-2">
-                POS + Chart of Accounts
-              </div>
+
             </div>
           </Link>
           <button
@@ -302,11 +299,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                       key={item.href}
                       href={item.href}
                       onClick={() => setMobileOpen(false)}
-                      className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors ${
-                        active
+                      className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors ${active
                           ? 'bg-accent-bright/15 text-accent-bright'
                           : 'text-deep-fg-2 hover:bg-deep-2 hover:text-deep-fg'
-                      }`}
+                        }`}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
                       <span>{item.label}</span>
@@ -329,9 +325,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   Register Shift
                 </span>
                 <span
-                  className={`h-2 w-2 rounded-full ${
-                    activeShift ? 'bg-accent-bright' : 'bg-amber-400'
-                  }`}
+                  className={`h-2 w-2 rounded-full ${activeShift ? 'bg-accent-bright' : 'bg-amber-400'
+                    }`}
                 />
               </div>
               {activeShift ? (
@@ -394,25 +389,23 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-haspopup="menu"
               aria-expanded={userMenuOpen}
               onClick={() => setUserMenuOpen((v) => !v)}
-              className={`flex w-full items-center gap-2.5 rounded-md border p-2.5 text-left transition-colors ${
-                userMenuOpen
+              className={`flex w-full items-center gap-2.5 rounded-md border p-2.5 text-left transition-colors ${userMenuOpen
                   ? 'border-accent-bright/40 bg-deep'
                   : 'border-deep-line bg-deep-2 hover:border-accent-bright/40'
-              }`}
+                }`}
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-bright/20 font-mono text-xs font-bold text-accent-bright">
                 {initials || 'U'}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-medium text-deep-fg">{user.fullName}</div>
-                <div className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-accent-bright">
+                <div className="truncate font-mono text-[9px] uppercase tracking-widest text-accent-bright">
                   {user.roleName}
                 </div>
               </div>
               <ChevronUp
-                className={`h-4 w-4 shrink-0 text-deep-fg-2 transition-transform ${
-                  userMenuOpen ? '' : 'rotate-180'
-                }`}
+                className={`h-4 w-4 shrink-0 text-deep-fg-2 transition-transform ${userMenuOpen ? '' : 'rotate-180'
+                  }`}
               />
             </button>
           </div>
