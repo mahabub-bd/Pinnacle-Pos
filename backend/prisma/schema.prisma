@@ -111,6 +111,23 @@ model ProductCategory {
   @@map("product_categories")
 }
 
+model Brand {
+  id          String   @id
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  color       String   @default("#0b6b3e")
+  active      Boolean  @default(true)
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  products Product[]
+
+  @@index([active, sortOrder], map: "idx_brands_active_sort")
+  @@map("brands")
+}
+
 model ExpenseCategory {
   id               String   @id
   name             String   @unique
@@ -134,6 +151,7 @@ model Product {
   sku               String   @unique
   barcode           String?  @unique
   name              String
+  brandId           String?  @map("brand_id")
   category          String   @default("General")
   subcategory       String?
   imageUrl          String?  @map("image_url")
@@ -147,6 +165,7 @@ model Product {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  brand            Brand?            @relation(fields: [brandId], references: [id], onDelete: SetNull)
   saleItems        SaleItem[]
   purchaseItems    PurchaseItem[]
   stockAdjustments StockAdjustment[]
@@ -154,6 +173,7 @@ model Product {
 
   @@index([active, category], map: "idx_products_active_cat")
   @@index([category, subcategory], map: "idx_products_cat_subcat")
+  @@index([brandId], map: "idx_products_brand")
   @@map("products")
 }
 

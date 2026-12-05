@@ -228,12 +228,19 @@ export async function updateStoreSettings(
 
 // ── Products & Inventory ────────────────────────────────────────────────────
 
-function mapPrismaProduct(p: PrismaProduct): Product {
+/** Product row optionally carrying its brand relation, as returned by `include`. */
+type PrismaProductWithBrand = PrismaProduct & { brand?: { name: string } | null };
+
+const PRODUCT_BRAND_INCLUDE = { brand: { select: { name: true } } } as const;
+
+function mapPrismaProduct(p: PrismaProductWithBrand): Product {
   return {
     id: p.id,
     sku: p.sku,
     barcode: p.barcode,
     name: p.name,
+    brandId: p.brandId ?? null,
+    brandName: p.brand?.name ?? null,
     category: p.category,
     subcategory: p.subcategory ?? null,
     imageUrl: p.imageUrl ?? null,
@@ -275,7 +282,11 @@ export async function listProducts(query?: {
     ];
   }
 
-  const rows = await db.product.findMany({ where, orderBy: { name: 'asc' } });
+  const rows = await db.product.findMany({
+    where,
+    orderBy: { name: 'asc' },
+    include: PRODUCT_BRAND_INCLUDE,
+  });
   return rows.map(mapPrismaProduct);
 }
 
@@ -283,6 +294,7 @@ export async function createProduct(input: {
   sku: string;
   barcode?: string | null;
   name: string;
+  brandId?: string | null;
   category?: string;
   subcategory?: string | null;
   imageUrl?: string | null;
@@ -297,6 +309,7 @@ export async function createProduct(input: {
   const sku = input.sku.trim().toUpperCase();
   const name = input.name.trim();
   const barcode = input.barcode?.trim() || null;
+  const brandId = input.brandId?.trim() || null;
   if (!sku || !name) throw new AppError('SKU and product name are required.');
   if (!Number.isInteger(input.costPriceMinor) || input.costPriceMinor < 0) {
     throw new AppError('Cost price must be a non-negative integer in poisha.');
@@ -313,6 +326,10 @@ export async function createProduct(input: {
       const dupBc = await tx.product.findUnique({ where: { barcode }, select: { id: true } });
       if (dupBc) throw new AppError(`Barcode ${barcode} already exists.`, 409);
     }
+    if (brandId) {
+      const brand = await tx.brand.findUnique({ where: { id: brandId }, select: { id: true } });
+      if (!brand) throw new AppError('Brand not found.', 404);
+    }
 
     const id = newId('prod');
     const unit = input.unit?.trim() || 'pcs';
@@ -322,6 +339,7 @@ export async function createProduct(input: {
         sku,
         barcode,
         name,
+        brandId,
         category: input.category?.trim() || 'General',
         subcategory: input.subcategory?.trim() || null,
         imageUrl: input.imageUrl?.trim() || null,
@@ -333,6 +351,7 @@ export async function createProduct(input: {
         lowStockThreshold: Math.max(0, Math.round(input.lowStockThreshold ?? 5)),
         active: input.active ?? true,
       },
+      include: PRODUCT_BRAND_INCLUDE,
     });
 
     if (initialStock > 0 && input.costPriceMinor > 0) {
@@ -359,6 +378,7 @@ export async function updateProduct(
     sku: string;
     barcode: string | null;
     name: string;
+    brandId: string | null;
     category: string;
     subcategory: string | null;
     imageUrl: string | null;
@@ -377,7 +397,14 @@ export async function updateProduct(
     const nextSku = input.sku !== undefined ? input.sku.trim().toUpperCase() : current.sku;
     const nextBarcode = input.barcode !== undefined ? input.barcode?.trim() || null : current.barcode;
     const nextName = input.name !== undefined ? input.name.trim() : current.name;
+    const nextBrandId =
+      input.brandId !== undefined ? input.brandId?.trim() || null : current.brandId;
     if (!nextSku || !nextName) throw new AppError('SKU and product name are required.');
+
+    if (nextBrandId && nextBrandId !== current.brandId) {
+      const brand = await tx.brand.findUnique({ where: { id: nextBrandId }, select: { id: true } });
+      if (!brand) throw new AppError('Brand not found.', 404);
+    }
 
     if (nextSku !== current.sku) {
       const dup = await tx.product.findFirst({
@@ -400,6 +427,7 @@ export async function updateProduct(
         sku: nextSku,
         barcode: nextBarcode,
         name: nextName,
+        brandId: nextBrandId,
         category: input.category !== undefined ? input.category.trim() || 'General' : current.category,
         subcategory:
           input.subcategory !== undefined
@@ -428,6 +456,7 @@ export async function updateProduct(
             : current.lowStockThreshold,
         active: input.active ?? current.active,
       },
+      include: PRODUCT_BRAND_INCLUDE,
     });
 
     return mapPrismaProduct(updated);

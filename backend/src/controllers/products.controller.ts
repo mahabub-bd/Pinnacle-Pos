@@ -8,18 +8,33 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBody,
+  ApiConsumes,
   ApiCookieAuth,
   ApiOperation,
   ApiParam,
+  ApiProduces,
   ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { RequireAnyPermission, RequirePermission } from '../common/auth.guard';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
+import {
+  exportDisposition,
+  exportProductsWorkbook,
+  importProductsWorkbook,
+  MAX_IMPORT_BYTES,
+  readUploadedWorkbook,
+  XLSX_MIME,
+  type UploadedWorkbookFile,
+} from '../domain/bulk-excel';
 import {
   adjustProductStock,
   createProduct,
@@ -53,6 +68,46 @@ export class ProductsController {
     });
   }
 
+  @Get('export')
+  @RequireAnyPermission(['products:view', 'products:manage'])
+  @ApiOperation({
+    summary: 'Export the product catalog as an .xlsx workbook',
+    description: 'The exported workbook doubles as the import template; see its "Read Me" sheet.',
+  })
+  @ApiProduces(XLSX_MIME)
+  @ApiResponse({ status: 200, description: 'Excel workbook download.' })
+  async export(): Promise<StreamableFile> {
+    const buffer = await exportProductsWorkbook();
+    return new StreamableFile(buffer, {
+      type: XLSX_MIME,
+      disposition: exportDisposition('products'),
+      length: buffer.length,
+    });
+  }
+
+  @Post('import')
+  @RequirePermission('products:manage')
+  @ApiOperation({
+    summary: 'Import products from an .xlsx workbook',
+    description:
+      'Requires `products:manage`. Rows whose SKU already exists are skipped, never overwritten. Brands named in the file are created automatically. Prices are read as BDT amounts. Returns a per-row report.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: { type: 'string', format: 'binary', description: '.xlsx workbook (max 8 MB)' },
+      },
+    },
+  })
+  @ApiResponse({ status: 201, description: 'Import report with created/skipped/failed counts.' })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMPORT_BYTES } }))
+  async import(@UploadedFile() file: UploadedWorkbookFile | undefined) {
+    return importProductsWorkbook(readUploadedWorkbook(file));
+  }
+
   @Post()
   @RequirePermission('products:manage')
   @ApiOperation({ summary: 'Create a new product', description: 'Requires `products:manage` permission.' })
@@ -64,6 +119,7 @@ export class ProductsController {
         sku: { type: 'string', example: 'BEV-001' },
         barcode: { type: 'string', nullable: true, example: '8941100123456' },
         name: { type: 'string', example: 'Mineral Water 500ml' },
+        brandId: { type: 'string', nullable: true, description: 'Brand ID, or null for unbranded' },
         category: { type: 'string', example: 'Beverages' },
         subcategory: { type: 'string', nullable: true, example: 'Water' },
         imageUrl: { type: 'string', nullable: true },
@@ -93,6 +149,7 @@ export class ProductsController {
         sku: { type: 'string' },
         barcode: { type: 'string', nullable: true },
         name: { type: 'string' },
+        brandId: { type: 'string', nullable: true },
         category: { type: 'string' },
         subcategory: { type: 'string', nullable: true },
         imageUrl: { type: 'string', nullable: true },

@@ -53,6 +53,8 @@ async function bootstrap() {
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
+    // Lets the browser read the export filename off cross-origin .xlsx downloads.
+    exposedHeaders: ['Content-Disposition'],
   });
 
   const uploadsDir = join(process.cwd(), 'public', 'uploads');

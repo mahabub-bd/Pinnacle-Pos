@@ -114,6 +114,21 @@ export interface ProductCategory {
   updatedAt: string;
 }
 
+export interface Brand {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  color: string;
+  active: boolean;
+  sortOrder: number;
+  productCount: number;
+  totalStockQty: number;
+  stockCostValueMinor: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ExpenseCategory {
   id: string;
   name: string;
@@ -136,6 +151,8 @@ export interface Product {
   sku: string;
   barcode: string | null;
   name: string;
+  brandId: string | null;
+  brandName: string | null;
   category: string;
   subcategory: string | null;
   imageUrl: string | null;

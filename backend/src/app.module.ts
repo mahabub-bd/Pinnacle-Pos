@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './common/auth.guard';
 import { AccountsController } from './controllers/accounts.controller';
 import { AuthController } from './controllers/auth.controller';
+import { BrandsController } from './controllers/brands.controller';
 import { CategoriesController } from './controllers/categories.controller';
 import { CustomersController } from './controllers/customers.controller';
 import { DashboardController } from './controllers/dashboard.controller';
@@ -30,6 +31,7 @@ import { prisma } from './domain/prisma';
     DashboardController,
     AccountsController,
     CategoriesController,
+    BrandsController,
     ExpenseCategoriesController,
     ProductsController,
     InventoryController,

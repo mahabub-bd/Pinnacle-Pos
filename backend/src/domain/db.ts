@@ -162,6 +162,19 @@ CREATE INDEX IF NOT EXISTS idx_product_categories_active_sort ON product_categor
 CREATE INDEX IF NOT EXISTS idx_product_categories_parent ON product_categories(parent_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_product_categories_parent_name ON product_categories (COALESCE(parent_id, ''), LOWER(name));
 
+CREATE TABLE IF NOT EXISTS brands (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  slug TEXT NOT NULL UNIQUE,
+  description TEXT,
+  color TEXT NOT NULL DEFAULT '#0b6b3e',
+  active BOOLEAN NOT NULL DEFAULT true,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_brands_active_sort ON brands(active, sort_order);
+
 CREATE TABLE IF NOT EXISTS expense_categories (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
@@ -196,8 +209,10 @@ CREATE TABLE IF NOT EXISTS products (
 );
 ALTER TABLE products ADD COLUMN IF NOT EXISTS subcategory TEXT;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS brand_id TEXT REFERENCES brands(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_products_active_cat ON products(active, category);
 CREATE INDEX IF NOT EXISTS idx_products_cat_subcat ON products(category, subcategory);
+CREATE INDEX IF NOT EXISTS idx_products_brand ON products(brand_id);
 
 CREATE TABLE IF NOT EXISTS customers (
   id TEXT PRIMARY KEY,
@@ -695,6 +710,51 @@ async function initAndSeed(pool: Pool): Promise<void> {
       );
     }
 
+    // Seed default brands (names align with the seeded suppliers/demo catalog)
+    const defaultBrands = [
+      { id: 'brand_techzone', name: 'TechZone', slug: 'techzone', description: 'Chargers, cables, peripherals, and workspace accessories', color: '#1d4ed8', sortOrder: 1 },
+      { id: 'brand_sylhetroast', name: 'Sylhet Roast', slug: 'sylhet-roast', description: 'Single-origin coffee, tea, and pantry goods', color: '#b45309', sortOrder: 2 },
+      { id: 'brand_paperline', name: 'Paperline', slug: 'paperline', description: 'Notebooks, writing instruments, and thermal paper', color: '#7c3aed', sortOrder: 3 },
+    ];
+    for (const b of defaultBrands) {
+      await client.query(
+        `INSERT INTO brands (id, name, slug, description, color, active, sort_order, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, true, $6, $7, $7)
+         ON CONFLICT (id) DO NOTHING`,
+        [b.id, b.name, b.slug, b.description, b.color, b.sortOrder, now],
+      );
+    }
+
+    const seedProductBrands: Array<[string, string]> = [
+      ['prod_01', 'brand_techzone'],
+      ['prod_02', 'brand_techzone'],
+      ['prod_03', 'brand_techzone'],
+      ['prod_04', 'brand_techzone'],
+      ['prod_05', 'brand_techzone'],
+      ['prod_06', 'brand_techzone'],
+      ['prod_07', 'brand_techzone'],
+      ['prod_08', 'brand_techzone'],
+      ['prod_09', 'brand_sylhetroast'],
+      ['prod_10', 'brand_sylhetroast'],
+      ['prod_11', 'brand_sylhetroast'],
+      ['prod_12', 'brand_paperline'],
+      ['prod_13', 'brand_paperline'],
+      ['prod_14', 'brand_paperline'],
+    ];
+    // Brand assignment for the demo catalog. Called before the "products already
+    // exist" early return (so an established database gets backfilled), and again
+    // after the seed products are inserted (so a brand-new database does too).
+    // The `brand_id IS NULL` guard keeps repeat runs from overwriting user edits.
+    const backfillSeedProductBrands = async () => {
+      for (const [prodId, brandId] of seedProductBrands) {
+        await client.query(
+          `UPDATE products SET brand_id = $2 WHERE id = $1 AND brand_id IS NULL`,
+          [prodId, brandId],
+        );
+      }
+    };
+    await backfillSeedProductBrands();
+
     // Seed default expense categories
     const defaultExpenseCategories = [
       { id: 'expcat_salary', name: 'Payroll & Salaries', slug: 'payroll-salaries', description: 'Staff wages, overtime, and monthly payroll', accountId: ACCOUNT_IDS.SALARY_EXPENSE, color: '#2563eb', sortOrder: 1 },
@@ -789,6 +849,9 @@ async function initAndSeed(pool: Pool): Promise<void> {
       );
       initialInventoryMinor += p.cost * p.stock;
     }
+
+    // Demo products exist only now on a fresh database, so brand them here too.
+    await backfillSeedProductBrands();
 
     const postSeedJournal = async (
       sourceType: string,

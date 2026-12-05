@@ -8,6 +8,7 @@ import {
   Pencil,
   SlidersHorizontal,
   Tags,
+  Award,
   Upload,
   Package,
   Trash2,
@@ -17,13 +18,15 @@ import {
 import { posFetch, posUpload, resolveAssetUrl } from '@/lib/api-client';
 import { formatTaka, parseTaka } from '@/lib/format';
 import { Modal, PageHeader, ToastBanner, useToast } from '@/components/ui';
+import { BulkExportButton, BulkImportButton } from '@/components/bulk-import';
 import { useAuth } from '@/components/auth-provider';
-import type { Product, ProductCategory } from '@/lib/types';
+import type { Brand, Product, ProductCategory } from '@/lib/types';
 
 type ProductForm = {
   sku: string;
   barcode: string;
   name: string;
+  brandId: string;
   category: string;
   subcategory: string;
   imageUrl: string;
@@ -40,6 +43,7 @@ const EMPTY_FORM: ProductForm = {
   sku: '',
   barcode: '',
   name: '',
+  brandId: '',
   category: 'Electronics',
   subcategory: '',
   imageUrl: '',
@@ -57,9 +61,11 @@ export default function ProductsPage() {
   const canManage = hasPermission('products:manage');
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [brands, setBrands] = useState<Brand[]>([]);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [subcategoryFilter, setSubcategoryFilter] = useState('ALL');
+  const [brandFilter, setBrandFilter] = useState('ALL');
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
 
@@ -78,12 +84,14 @@ export default function ProductsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [prods, cats] = await Promise.all([
+      const [prods, cats, brandList] = await Promise.all([
         posFetch<Product[]>('products'),
         posFetch<ProductCategory[]>('categories'),
+        posFetch<Brand[]>('brands'),
       ]);
       setProducts(prods);
       setCategories(cats);
+      setBrands(brandList);
       if (canManage) {
         posFetch<{ storage: 's3' | 'local'; bucket: string | null; region: string | null }>(
           'uploads/product-image',
@@ -125,16 +133,22 @@ export default function ProductsPage() {
     return products.filter((p) => {
       if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false;
       if (subcategoryFilter !== 'ALL' && (p.subcategory ?? '') !== subcategoryFilter) return false;
+      if (brandFilter === 'UNBRANDED') {
+        if (p.brandId !== null) return false;
+      } else if (brandFilter !== 'ALL' && p.brandId !== brandFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         (p.barcode && p.barcode.toLowerCase().includes(q)) ||
+        (p.brandName?.toLowerCase().includes(q) ?? false) ||
         p.category.toLowerCase().includes(q) ||
         (p.subcategory && p.subcategory.toLowerCase().includes(q))
       );
     });
-  }, [products, search, categoryFilter, subcategoryFilter]);
+  }, [products, search, categoryFilter, subcategoryFilter, brandFilter]);
 
   const summary = useMemo(() => {
     const totalValue = products.reduce((s, p) => s + p.stockQty * p.costPriceMinor, 0);
@@ -155,6 +169,7 @@ export default function ProductsPage() {
       sku: p.sku,
       barcode: p.barcode ?? '',
       name: p.name,
+      brandId: p.brandId ?? '',
       category: p.category,
       subcategory: p.subcategory ?? '',
       imageUrl: p.imageUrl ?? '',
@@ -212,6 +227,7 @@ export default function ProductsPage() {
             sku: form.sku,
             barcode: form.barcode || null,
             name: form.name,
+            brandId: form.brandId || null,
             category: form.category,
             subcategory: form.subcategory || null,
             imageUrl: form.imageUrl.trim() || null,
@@ -232,6 +248,7 @@ export default function ProductsPage() {
             sku: form.sku,
             barcode: form.barcode || null,
             name: form.name,
+            brandId: form.brandId || null,
             category: form.category,
             subcategory: form.subcategory || null,
             imageUrl: form.imageUrl.trim() || null,
@@ -292,11 +309,29 @@ export default function ProductsPage() {
               <Tags className="h-3.5 w-3.5" />
               Categories
             </Link>
+            <Link href="/brands" className="btn">
+              <Award className="h-3.5 w-3.5" />
+              Brands
+            </Link>
+            <BulkExportButton
+              endpoint="products/export"
+              fallbackFilename="products.xlsx"
+              label="Export"
+              onMessage={showToast}
+            />
             {canManage ? (
-              <button type="button" onClick={openNew} className="btn-primary">
-                <Plus className="h-3.5 w-3.5" />
-                New Product
-              </button>
+              <>
+                <BulkImportButton
+                  endpoint="products/import"
+                  entityLabel="Product"
+                  onImported={load}
+                  onMessage={showToast}
+                />
+                <button type="button" onClick={openNew} className="btn-primary">
+                  <Plus className="h-3.5 w-3.5" />
+                  New Product
+                </button>
+              </>
             ) : null}
           </>
         }
@@ -363,6 +398,19 @@ export default function ProductsPage() {
             ))}
           </select>
         ) : null}
+        <select
+          value={brandFilter}
+          onChange={(e) => setBrandFilter(e.target.value)}
+          className="input w-auto py-1.5 text-xs"
+        >
+          <option value="ALL">All Brands</option>
+          <option value="UNBRANDED">Unbranded</option>
+          {brands.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name} ({b.productCount})
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="panel">
@@ -372,6 +420,7 @@ export default function ProductsPage() {
               <tr>
                 <th>SKU / Barcode</th>
                 <th>Product</th>
+                <th>Brand</th>
                 <th>Category</th>
                 <th className="text-right">Cost</th>
                 <th className="text-right">Sale Price</th>
@@ -417,6 +466,13 @@ export default function ProductsPage() {
                           <span className="text-[11px] text-fg-3">↳ {p.subcategory}</span>
                         ) : null}
                       </div>
+                    </td>
+                    <td className="text-xs">
+                      {p.brandName ? (
+                        <span className="badge">{p.brandName}</span>
+                      ) : (
+                        <span className="text-fg-3">—</span>
+                      )}
                     </td>
                     <td className="mono-num text-right text-fg-2">{formatTaka(p.costPriceMinor)}</td>
                     <td className="mono-num text-right font-semibold">{formatTaka(p.salePriceMinor)}</td>
@@ -575,7 +631,28 @@ export default function ProductsPage() {
               className="input"
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="label mb-0">Brand</label>
+                <Link href="/brands" className="text-[10px] font-medium text-accent hover:underline">
+                  Manage
+                </Link>
+              </div>
+              <select
+                value={form.brandId}
+                onChange={(e) => setForm({ ...form, brandId: e.target.value })}
+                className="input"
+              >
+                <option value="">Unbranded</option>
+                {brands.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                    {!b.active ? ' (Inactive)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <div className="mb-1 flex items-center justify-between">
                 <label className="label mb-0">Category</label>
@@ -601,6 +678,8 @@ export default function ProductsPage() {
                 ))}
               </select>
             </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="label">Sub-Category</label>
               <select
