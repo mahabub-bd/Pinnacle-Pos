@@ -1,7 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Search, RotateCcw, Banknote, Printer } from 'lucide-react';
+import { Search, RotateCcw, Banknote, Printer, ListOrdered } from 'lucide-react';
 import { posFetch } from '@/lib/api-client';
 import { formatDateTime, formatTaka, parseTaka } from '@/lib/format';
 import { Modal, PageHeader, ReceiptModal, StatusBadge, ToastBanner, useToast } from '@/components/ui';
@@ -197,7 +198,11 @@ export default function SalesPage() {
                 const canReturn = sale.items.some((i) => i.quantity - i.returnedQty > 0);
                 return (
                   <tr key={sale.id}>
-                    <td className="mono-num font-semibold">{sale.receiptNo}</td>
+                    <td className="mono-num font-semibold">
+                      <Link href={`/sales/${sale.id}`} className="hover:text-accent hover:underline">
+                        {sale.receiptNo}
+                      </Link>
+                    </td>
                     <td className="text-xs text-fg-3">{formatDateTime(sale.soldAt)}</td>
                     <td>{sale.customerName}</td>
                     <td className="text-xs text-fg-2">
@@ -220,6 +225,10 @@ export default function SalesPage() {
                     </td>
                     <td className="text-right">
                       <div className="flex justify-end gap-1.5">
+                        <Link href={`/sales/${sale.id}`} className="btn py-1 text-[11px]">
+                          <ListOrdered className="h-3 w-3" />
+                          Details
+                        </Link>
                         <button
                           type="button"
                           className="btn py-1 text-[11px]"

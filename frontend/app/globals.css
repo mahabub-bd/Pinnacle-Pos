@@ -105,6 +105,35 @@
   border-radius: 4px;
 }
 
+/*
+ * Main document scrollbar. Both Chrome (scrollbar-color / ::-webkit-scrollbar)
+ * and Firefox (scrollbar-color) are covered, and every value is a theme token,
+ * so the bar re-colours automatically when [data-theme] flips to dark.
+ */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) var(--bg-2);
+}
+html::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+html::-webkit-scrollbar-track {
+  background: var(--bg-2);
+}
+html::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  /* Border matches the track, so the thumb reads as inset rather than full-bleed. */
+  border: 3px solid var(--bg-2);
+  border-radius: 6px;
+}
+html::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-3);
+}
+html::-webkit-scrollbar-corner {
+  background: var(--bg-2);
+}
+
 body {
   background: var(--bg);
   color: var(--fg);
