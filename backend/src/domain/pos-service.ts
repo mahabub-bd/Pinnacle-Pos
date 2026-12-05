@@ -17,6 +17,7 @@ import {
   type ProductPage,
   type Purchase,
   type PurchaseItem,
+  type PurchasePayment,
   type RegisterShift,
   type Sale,
   type SaleItem,
@@ -689,6 +690,7 @@ async function hydrateShift(db: PrismaLike, row: PrismaRegisterShift): Promise<R
   const cardSalesMinor = payByMethod.get('CARD') ?? 0;
   const mobileSalesMinor = payByMethod.get('MOBILE_WALLET') ?? 0;
   const bankSalesMinor = payByMethod.get('BANK_TRANSFER') ?? 0;
+  const qrSalesMinor = payByMethod.get('QR_PAYMENT') ?? 0;
   const otherSalesMinor = payByMethod.get('OTHER') ?? 0;
 
   const refundsCashMinor = Number(cashRefundAgg._sum.totalRefundMinor ?? 0n);
@@ -713,6 +715,7 @@ async function hydrateShift(db: PrismaLike, row: PrismaRegisterShift): Promise<R
     cardSalesMinor,
     mobileSalesMinor,
     bankSalesMinor,
+    qrSalesMinor,
     otherSalesMinor,
     creditSalesMinor: Number(saleAgg._sum.dueMinor ?? 0n),
     refundsCashMinor,
@@ -1878,6 +1881,80 @@ function mapPrismaPurchase(row: PrismaPurchaseWithItems): Purchase {
   };
 }
 
+const PURCHASE_DETAIL_INCLUDE = {
+  items: true,
+  paymentAccount: { select: { code: true, name: true } },
+  supplier: {
+    select: {
+      id: true,
+      name: true,
+      contactName: true,
+      phone: true,
+      email: true,
+      address: true,
+    },
+  },
+  supplierPayments: {
+    include: {
+      paymentAccount: { select: { code: true, name: true } },
+    },
+    orderBy: { paidAt: 'asc' },
+  },
+} satisfies Prisma.PurchaseInclude;
+
+type PrismaPurchaseDetail = Prisma.PurchaseGetPayload<{ include: typeof PURCHASE_DETAIL_INCLUDE }>;
+
+function mapPrismaPurchaseDetail(row: PrismaPurchaseDetail): Purchase {
+  const base = mapPrismaPurchase(row);
+  const subsequentPaidMinor = row.supplierPayments.reduce(
+    (sum, p) => sum + Number(p.amountMinor),
+    0,
+  );
+  const initialPaidMinor = Math.max(0, Number(row.paidMinor) - subsequentPaidMinor);
+  const payments: PurchasePayment[] = [];
+
+  if (initialPaidMinor > 0) {
+    payments.push({
+      id: `init_${row.id}`,
+      purchaseId: row.id,
+      paymentAccountId: row.paymentAccountId,
+      paymentAccountCode: row.paymentAccount?.code ?? null,
+      paymentAccountName: row.paymentAccount?.name ?? null,
+      amountMinor: initialPaidMinor,
+      reference: row.referenceNo,
+      note: 'Initial payment at purchase',
+      paidAt: row.purchasedAt.toISOString(),
+      isInitial: true,
+    });
+  }
+
+  for (const sp of row.supplierPayments) {
+    payments.push({
+      id: sp.id,
+      purchaseId: row.id,
+      paymentAccountId: sp.paymentAccountId,
+      paymentAccountCode: sp.paymentAccount?.code ?? null,
+      paymentAccountName: sp.paymentAccount?.name ?? null,
+      amountMinor: Number(sp.amountMinor),
+      reference: sp.reference,
+      note: sp.note,
+      paidAt: sp.paidAt.toISOString(),
+      isInitial: false,
+    });
+  }
+
+  return {
+    ...base,
+    paymentAccountCode: row.paymentAccount?.code ?? null,
+    paymentAccountName: row.paymentAccount?.name ?? null,
+    supplierContactName: row.supplier?.contactName ?? null,
+    supplierPhone: row.supplier?.phone ?? null,
+    supplierEmail: row.supplier?.email ?? null,
+    supplierAddress: row.supplier?.address ?? null,
+    payments,
+  };
+}
+
 export async function listPurchases(): Promise<Purchase[]> {
   const db = await getPrisma();
   const rows = await db.purchase.findMany({
@@ -1886,6 +1963,18 @@ export async function listPurchases(): Promise<Purchase[]> {
     take: 100,
   });
   return rows.map(mapPrismaPurchase);
+}
+
+export async function getPurchaseById(purchaseId: string): Promise<Purchase> {
+  const db = await getPrisma();
+  const row = await db.purchase.findUnique({
+    where: { id: purchaseId },
+    include: PURCHASE_DETAIL_INCLUDE,
+  });
+  if (!row) {
+    throw new AppError('Purchase order not found.', 404);
+  }
+  return mapPrismaPurchaseDetail(row);
 }
 
 export async function createPurchase(input: {

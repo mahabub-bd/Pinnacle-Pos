@@ -344,6 +344,14 @@ CREATE TABLE IF NOT EXISTS sale_payments (
 );
 CREATE INDEX IF NOT EXISTS idx_sale_payments_sale ON sale_payments(sale_id);
 CREATE INDEX IF NOT EXISTS idx_sale_payments_shift ON sale_payments(shift_id);
+-- Widen the payment-method CHECK constraints for QR_PAYMENT. CREATE TABLE IF NOT EXISTS
+-- does not update existing tables, so drop and re-add them on every boot (idempotent).
+ALTER TABLE sale_payments DROP CONSTRAINT IF EXISTS sale_payments_method_check;
+ALTER TABLE sale_payments ADD CONSTRAINT sale_payments_method_check
+  CHECK (method IN ('CASH', 'BANK_TRANSFER', 'CARD', 'MOBILE_WALLET', 'QR_PAYMENT', 'OTHER'));
+ALTER TABLE sale_returns DROP CONSTRAINT IF EXISTS sale_returns_refund_method_check;
+ALTER TABLE sale_returns ADD CONSTRAINT sale_returns_refund_method_check
+  CHECK (refund_method IN ('CASH', 'BANK_TRANSFER', 'CARD', 'MOBILE_WALLET', 'QR_PAYMENT', 'OTHER', 'AR_CREDIT'));
 
 CREATE TABLE IF NOT EXISTS sale_returns (
   id TEXT PRIMARY KEY,
@@ -538,33 +546,40 @@ const SYSTEM_ACCOUNTS: Array<{
   type: 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE';
   isPaymentAccount: boolean;
 }> = [
-  { id: ACCOUNT_IDS.CASH, code: '1000', name: 'Cash on Hand', type: 'ASSET', isPaymentAccount: true },
-  { id: ACCOUNT_IDS.BANK, code: '1010', name: 'Bank Account', type: 'ASSET', isPaymentAccount: true },
-  { id: ACCOUNT_IDS.CARD, code: '1020', name: 'Card Clearing', type: 'ASSET', isPaymentAccount: true },
-  { id: ACCOUNT_IDS.MOBILE_WALLET, code: '1030', name: 'Mobile Wallet (bKash/Nagad)', type: 'ASSET', isPaymentAccount: true },
-  { id: ACCOUNT_IDS.OTHER_PAYMENT, code: '1040', name: 'Other Payment Clearing', type: 'ASSET', isPaymentAccount: true },
-  { id: ACCOUNT_IDS.ACCOUNTS_RECEIVABLE, code: '1100', name: 'Accounts Receivable', type: 'ASSET', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.INVENTORY, code: '1200', name: 'Merchandise Inventory', type: 'ASSET', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.ACCOUNTS_PAYABLE, code: '2000', name: 'Accounts Payable', type: 'LIABILITY', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.VAT_PAYABLE, code: '2200', name: 'VAT Payable', type: 'LIABILITY', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.OWNER_EQUITY, code: '3000', name: 'Owner Equity', type: 'EQUITY', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.SALES_REVENUE, code: '4000', name: 'Sales Revenue', type: 'REVENUE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.SALES_RETURNS, code: '4080', name: 'Sales Returns & Allowances', type: 'REVENUE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.SALES_DISCOUNTS, code: '4090', name: 'Sales Discounts', type: 'REVENUE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.SALARY_EXPENSE, code: '5000', name: 'Salary Expense', type: 'EXPENSE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.SOFTWARE_EXPENSE, code: '5010', name: 'Software Expense', type: 'EXPENSE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.MARKETING_EXPENSE, code: '5020', name: 'Marketing Expense', type: 'EXPENSE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.UTILITIES_EXPENSE, code: '5030', name: 'Utilities & Infrastructure', type: 'EXPENSE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.RENT_OFFICE_EXPENSE, code: '5040', name: 'Store Rent & Office', type: 'EXPENSE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.DELIVERY_EXPENSE, code: '5050', name: 'Delivery & Transport', type: 'EXPENSE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.OTHER_EXPENSE, code: '5060', name: 'Other Expense', type: 'EXPENSE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.COGS, code: '5100', name: 'Cost of Goods Sold', type: 'EXPENSE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.STOCK_ADJUSTMENT, code: '5120', name: 'Inventory Shrinkage & Adjustment', type: 'EXPENSE', isPaymentAccount: false },
-  { id: ACCOUNT_IDS.CASH_OVER_SHORT, code: '5130', name: 'Cash Over / Short', type: 'EXPENSE', isPaymentAccount: false },
-];
+    { id: ACCOUNT_IDS.CASH, code: '1000', name: 'Cash on Hand', type: 'ASSET', isPaymentAccount: true },
+    { id: ACCOUNT_IDS.BANK, code: '1010', name: 'Bank Account', type: 'ASSET', isPaymentAccount: true },
+    { id: ACCOUNT_IDS.CARD, code: '1020', name: 'Card Clearing', type: 'ASSET', isPaymentAccount: true },
+    { id: ACCOUNT_IDS.MOBILE_WALLET, code: '1030', name: 'Mobile Wallet (MFS)', type: 'ASSET', isPaymentAccount: true },
+    { id: ACCOUNT_IDS.OTHER_PAYMENT, code: '1040', name: 'Other Payment Clearing', type: 'ASSET', isPaymentAccount: true },
+    { id: ACCOUNT_IDS.QR_PAYMENT, code: '1050', name: 'QR Payment Clearing', type: 'ASSET', isPaymentAccount: true },
+    { id: ACCOUNT_IDS.ACCOUNTS_RECEIVABLE, code: '1100', name: 'Accounts Receivable', type: 'ASSET', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.INVENTORY, code: '1200', name: 'Merchandise Inventory', type: 'ASSET', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.ACCOUNTS_PAYABLE, code: '2000', name: 'Accounts Payable', type: 'LIABILITY', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.VAT_PAYABLE, code: '2200', name: 'VAT Payable', type: 'LIABILITY', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.OWNER_EQUITY, code: '3000', name: 'Owner Equity', type: 'EQUITY', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.SALES_REVENUE, code: '4000', name: 'Sales Revenue', type: 'REVENUE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.SALES_RETURNS, code: '4080', name: 'Sales Returns & Allowances', type: 'REVENUE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.SALES_DISCOUNTS, code: '4090', name: 'Sales Discounts', type: 'REVENUE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.SALARY_EXPENSE, code: '5000', name: 'Salary Expense', type: 'EXPENSE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.SOFTWARE_EXPENSE, code: '5010', name: 'Software Expense', type: 'EXPENSE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.MARKETING_EXPENSE, code: '5020', name: 'Marketing Expense', type: 'EXPENSE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.UTILITIES_EXPENSE, code: '5030', name: 'Utilities & Infrastructure', type: 'EXPENSE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.RENT_OFFICE_EXPENSE, code: '5040', name: 'Store Rent & Office', type: 'EXPENSE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.DELIVERY_EXPENSE, code: '5050', name: 'Delivery & Transport', type: 'EXPENSE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.OTHER_EXPENSE, code: '5060', name: 'Other Expense', type: 'EXPENSE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.COGS, code: '5100', name: 'Cost of Goods Sold', type: 'EXPENSE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.STOCK_ADJUSTMENT, code: '5120', name: 'Inventory Shrinkage & Adjustment', type: 'EXPENSE', isPaymentAccount: false },
+    { id: ACCOUNT_IDS.CASH_OVER_SHORT, code: '5130', name: 'Cash Over / Short', type: 'EXPENSE', isPaymentAccount: false },
+  ];
 
 async function initAndSeed(pool: Pool): Promise<void> {
   const client = await pool.connect();
+  // A checked-out client emits 'error' on dropped connections. Without a listener Node
+  // treats it as an uncaught exception and exits. Log it; the failed query rejects
+  // and the transaction is rolled back below.
+  client.on('error', (err) => {
+    console.error('[db] bootstrap PostgreSQL client error:', err.message);
+  });
   try {
     await client.query('BEGIN');
     // Advisory lock prevents concurrent Next.js workers from racing on initial bootstrap

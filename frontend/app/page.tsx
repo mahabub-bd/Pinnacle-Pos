@@ -24,6 +24,16 @@ import {
   Truck,
   Layers,
 } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { posFetch } from '@/lib/api-client';
 import { formatDate, formatDateTime, formatTaka } from '@/lib/format';
 import { PageHeader, ReceiptModal, StatusBadge } from '@/components/ui';
@@ -420,9 +430,9 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="panel-body">
-            {trendMode === 'revenue' ? (
-              <>
-                <div className="mb-3 grid grid-cols-3 gap-2">
+            <div className="mb-3 grid grid-cols-3 gap-2">
+              {trendMode === 'revenue' ? (
+                <>
                   <div className="rounded border border-line p-2.5">
                     <div className="font-mono text-[10px] uppercase tracking-wider text-fg-3">Net Sales</div>
                     <div className="mono-num mt-0.5 text-base font-semibold text-fg">
@@ -441,84 +451,96 @@ export default function DashboardPage() {
                       {formatTaka(trendStats.total14dExpenses)}
                     </div>
                   </div>
-                </div>
-                <div className="mb-2 flex items-center gap-4 text-[11px] text-fg-3">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-sm bg-accent" />
-                    Net Sales
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-sm bg-accent-bright" />
-                    Gross Profit
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-sm bg-danger" />
-                    Expenses
-                  </span>
-                </div>
-              </>
-            ) : null}
-            <div className="flex h-64 items-end gap-1.5">
-              {(data?.dailyTrend ?? []).map((day) => {
-                if (trendMode === 'orders') {
-                  const pct = day.count > 0 ? Math.max(8, Math.round((day.count / trendStats.maxCount) * 100)) : 5;
-                  return (
-                    <div key={day.day} className="group flex h-full flex-1 flex-col items-center gap-1.5">
-                      <div className="relative flex min-h-0 flex-1 w-full items-end justify-center">
-                        <div
-                          className={`w-full max-w-8 rounded-t transition-all ${
-                            day.count > 0 ? 'bg-accent/85 group-hover:bg-accent' : 'bg-surface-3'
-                          }`}
-                          style={{ height: `${pct}%` }}
-                          title={`${day.label}: ${day.count} orders · ${formatTaka(day.salesMinor)}`}
-                        />
-                      </div>
-                      <span className="font-mono text-[9px] text-fg-3">
-                        {day.label.split(' ')[0]}
-                      </span>
+                </>
+              ) : (
+                <>
+                  <div className="rounded border border-line p-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-fg-3">Orders</div>
+                    <div className="mono-num mt-0.5 text-base font-semibold text-fg">
+                      {trendStats.total14dOrders}
                     </div>
-                  );
-                }
-
-                const pctOf = (v: number, min: number) =>
-                  v > 0 ? Math.max(min, Math.round((v / trendStats.maxSales) * 100)) : 0;
-                const salesPct = pctOf(day.salesMinor, 6);
-                const profitPct = pctOf(day.profitMinor, 5);
-                const expPct = pctOf(day.expensesMinor, 5);
-
-                return (
-                  <div key={day.day} className="group flex h-full flex-1 flex-col items-center gap-1.5">
-                    <div
-                      className="relative flex min-h-0 flex-1 w-full items-end justify-center gap-0.5"
-                      title={`${day.label}: Sales ${formatTaka(day.salesMinor)} · GP ${formatTaka(
-                        day.profitMinor,
-                      )} · Exp ${formatTaka(day.expensesMinor)} (${day.count} orders)`}
-                    >
-                      <div
-                        className={`w-1/3 max-w-3 rounded-t transition-all ${
-                          day.salesMinor > 0 ? 'bg-accent group-hover:opacity-80' : 'bg-transparent'
-                        }`}
-                        style={{ height: `${salesPct}%` }}
-                      />
-                      <div
-                        className={`w-1/3 max-w-3 rounded-t transition-all ${
-                          day.profitMinor > 0 ? 'bg-accent-bright group-hover:opacity-80' : 'bg-transparent'
-                        }`}
-                        style={{ height: `${profitPct}%` }}
-                      />
-                      <div
-                        className={`w-1/3 max-w-3 rounded-t transition-all ${
-                          day.expensesMinor > 0 ? 'bg-danger group-hover:opacity-80' : 'bg-transparent'
-                        }`}
-                        style={{ height: `${expPct}%` }}
-                      />
-                    </div>
-                    <span className="font-mono text-[9px] text-fg-3">
-                      {day.label.split(' ')[0]}
-                    </span>
                   </div>
-                );
-              })}
+                  <div className="rounded border border-line p-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-fg-3">Avg / Day</div>
+                    <div className="mono-num mt-0.5 text-base font-semibold text-fg">
+                      {(trendStats.total14dOrders / Math.max(data?.dailyTrend?.length ?? 1, 1)).toFixed(1)}
+                    </div>
+                  </div>
+                  <div className="rounded border border-line p-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-fg-3">Peak Day</div>
+                    <div className="mono-num mt-0.5 text-base font-semibold text-fg">
+                      {trendStats.maxCount} orders
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+            <div className="h-72 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={(data?.dailyTrend ?? []).map((d) => ({
+                    day: d.label.split(' ')[0],
+                    label: d.label,
+                    sales: d.salesMinor / 100,
+                    profit: d.profitMinor / 100,
+                    expenses: d.expensesMinor / 100,
+                    orders: d.count,
+                  }))}
+                  margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+                  barCategoryGap="22%"
+                  barGap={2}
+                >
+                  <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="day"
+                    tickLine={false}
+                    axisLine={{ stroke: 'var(--line)' }}
+                    tick={{ fill: 'var(--fg-3)', fontSize: 10, fontFamily: 'var(--font-mono, monospace)' }}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    width={56}
+                    tick={{ fill: 'var(--fg-3)', fontSize: 10 }}
+                    tickFormatter={(v: number) => (trendMode === 'orders' ? String(v) : formatTaka(v * 100))}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'var(--surface-3)' }}
+                    contentStyle={{
+                      background: 'var(--surface-2)',
+                      border: '1px solid var(--line)',
+                      borderRadius: 6,
+                      fontSize: 12,
+                      color: 'var(--fg)',
+                    }}
+                    formatter={(value, name) => {
+                      const n = Number(value ?? 0);
+                      if (trendMode === 'orders') return [`${n} orders`, 'Orders'];
+                      return [formatTaka(n * 100), String(name)];
+                    }}
+                    labelFormatter={(_, payload) => {
+                      const row = payload?.[0]?.payload as { label?: string } | undefined;
+                      return row?.label ?? '';
+                    }}
+                  />
+                  {trendMode === 'revenue' ? (
+                    <>
+                      <Legend
+                        verticalAlign="top"
+                        align="left"
+                        iconType="square"
+                        iconSize={9}
+                        wrapperStyle={{ fontSize: 11, color: 'var(--fg-3)', paddingBottom: 8 }}
+                      />
+                      <Bar dataKey="sales" name="Net Sales" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="profit" name="Gross Profit" fill="var(--accent-bright)" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="expenses" name="Expenses" fill="var(--danger)" radius={[4, 4, 0, 0]} />
+                    </>
+                  ) : (
+                    <Bar dataKey="orders" name="Orders" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+                  )}
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           </div>
         </div>

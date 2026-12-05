@@ -15,7 +15,7 @@ export type JournalSourceType =
   | 'OPENING_BALANCE'
   | 'MANUAL';
 
-export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'MOBILE_WALLET' | 'OTHER';
+export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'MOBILE_WALLET' | 'QR_PAYMENT' | 'OTHER';
 
 export type SaleStatus = 'PAID' | 'PARTIALLY_PAID' | 'DUE' | 'REFUNDED' | 'PARTIALLY_REFUNDED';
 
@@ -28,14 +28,16 @@ export const DEFAULT_PAYMENT_ACCOUNT_ID: Record<PaymentMethod, string> = {
   BANK_TRANSFER: 'account_1010',
   CARD: 'account_1020',
   MOBILE_WALLET: 'account_1030',
+  QR_PAYMENT: 'account_1050',
   OTHER: 'account_1040',
 };
 
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   CASH: 'Cash',
   CARD: 'Card',
-  MOBILE_WALLET: 'Mobile Wallet (bKash/Nagad)',
+  MOBILE_WALLET: 'Mobile Wallet (MFS)',
   BANK_TRANSFER: 'Bank Transfer',
+  QR_PAYMENT: 'QR Payment',
   OTHER: 'Other',
 };
 
@@ -45,6 +47,7 @@ export const ACCOUNT_IDS = {
   CARD: 'account_1020',
   MOBILE_WALLET: 'account_1030',
   OTHER_PAYMENT: 'account_1040',
+  QR_PAYMENT: 'account_1050',
   ACCOUNTS_RECEIVABLE: 'account_1100',
   INVENTORY: 'account_1200',
   ACCOUNTS_PAYABLE: 'account_2000',
@@ -307,6 +310,7 @@ export interface RegisterShift {
   cardSalesMinor: number;
   mobileSalesMinor: number;
   bankSalesMinor: number;
+  qrSalesMinor: number;
   otherSalesMinor: number;
   creditSalesMinor: number;
   refundsCashMinor: number;
@@ -328,6 +332,19 @@ export interface PurchaseItem {
   lineTotalMinor: number;
 }
 
+export interface PurchasePayment {
+  id: string;
+  purchaseId: string;
+  paymentAccountId: string | null;
+  paymentAccountCode?: string | null;
+  paymentAccountName?: string | null;
+  amountMinor: number;
+  reference: string | null;
+  note: string | null;
+  paidAt: string;
+  isInitial?: boolean;
+}
+
 export interface Purchase {
   id: string;
   referenceNo: string;
@@ -338,10 +355,17 @@ export interface Purchase {
   paidMinor: number;
   dueMinor: number;
   paymentAccountId: string | null;
+  paymentAccountCode?: string | null;
+  paymentAccountName?: string | null;
+  supplierContactName?: string | null;
+  supplierPhone?: string | null;
+  supplierEmail?: string | null;
+  supplierAddress?: string | null;
   notes: string | null;
   purchasedAt: string;
   createdAt: string;
   items: PurchaseItem[];
+  payments?: PurchasePayment[];
 }
 
 export interface Expense {

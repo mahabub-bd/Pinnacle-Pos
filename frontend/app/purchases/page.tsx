@@ -1,7 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Trash2, Banknote, Building2 } from 'lucide-react';
+import { Plus, Trash2, Banknote, Building2, ListOrdered } from 'lucide-react';
 import { posFetch } from '@/lib/api-client';
 import { formatDate, formatTaka, parseTaka, todayIsoDate } from '@/lib/format';
 import { Modal, PageHeader, StatusBadge, ToastBanner, useToast } from '@/components/ui';
@@ -233,7 +234,11 @@ export default function PurchasesPage() {
               <tbody>
                 {purchases.map((po) => (
                   <tr key={po.id}>
-                    <td className="mono-num font-semibold">{po.referenceNo}</td>
+                    <td className="mono-num font-semibold">
+                      <Link href={`/purchases/${po.id}`} className="hover:text-accent hover:underline">
+                        {po.referenceNo}
+                      </Link>
+                    </td>
                     <td className="text-xs text-fg-3">{formatDate(po.purchasedAt)}</td>
                     <td>{po.supplierName}</td>
                     <td className="text-xs text-fg-2">
@@ -248,23 +253,27 @@ export default function PurchasesPage() {
                       {po.dueMinor > 0 ? formatTaka(po.dueMinor) : '—'}
                     </td>
                     <td className="text-right">
-                      {po.dueMinor > 0 ? (
-                        <button
-                          type="button"
-                          className="btn-primary py-1 text-[11px]"
-                          onClick={() => {
-                            setPayPo(po);
-                            setPayAmountText((po.dueMinor / 100).toFixed(2));
-                            setPayAccId(ACCOUNT_IDS.BANK);
-                            setPayRef('');
-                          }}
-                        >
-                          <Banknote className="h-3 w-3" />
-                          Pay AP
-                        </button>
-                      ) : (
-                        <span className="text-xs text-fg-3">Settled</span>
-                      )}
+                      <div className="flex justify-end gap-1.5">
+                        <Link href={`/purchases/${po.id}`} className="btn py-1 text-[11px]">
+                          <ListOrdered className="h-3 w-3" />
+                          Details
+                        </Link>
+                        {po.dueMinor > 0 ? (
+                          <button
+                            type="button"
+                            className="btn-primary py-1 text-[11px]"
+                            onClick={() => {
+                              setPayPo(po);
+                              setPayAmountText((po.dueMinor / 100).toFixed(2));
+                              setPayAccId(ACCOUNT_IDS.BANK);
+                              setPayRef('');
+                            }}
+                          >
+                            <Banknote className="h-3 w-3" />
+                            Pay AP
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ))}

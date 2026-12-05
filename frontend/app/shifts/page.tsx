@@ -164,6 +164,7 @@ export default function ShiftsPage() {
                   activeShift.cardSalesMinor +
                     activeShift.mobileSalesMinor +
                     activeShift.bankSalesMinor +
+                    activeShift.qrSalesMinor +
                     activeShift.otherSalesMinor,
                 )}
               </div>
@@ -403,6 +404,7 @@ export default function ShiftsPage() {
               <div className="flex justify-between"><span>Card Tendered</span><span>{formatTaka(zReportShift.cardSalesMinor)}</span></div>
               <div className="flex justify-between"><span>Mobile Wallet</span><span>{formatTaka(zReportShift.mobileSalesMinor)}</span></div>
               <div className="flex justify-between"><span>Bank Transfer</span><span>{formatTaka(zReportShift.bankSalesMinor)}</span></div>
+              <div className="flex justify-between"><span>QR Payment</span><span>{formatTaka(zReportShift.qrSalesMinor)}</span></div>
               <div className="flex justify-between"><span>Credit / Due (AR)</span><span>{formatTaka(zReportShift.creditSalesMinor)}</span></div>
               <div className="flex justify-between"><span>Cash Refunds</span><span>-{formatTaka(zReportShift.refundsCashMinor)}</span></div>
             </div>

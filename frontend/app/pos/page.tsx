@@ -1,33 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Search,
-  Plus,
-  Minus,
-  Trash2,
-  CreditCard,
-  Banknote,
-  Smartphone,
-  Building2,
-  UserPlus,
-  ShoppingCart,
-  Check,
-  Gift,
-  LayoutGrid,
-  List,
-  Package,
-  Camera,
-  Upload,
-  Cloud,
-  Loader2,
-  X,
-  Trash2 as TrashIcon,
-} from 'lucide-react';
-import { posFetch, posUpload, resolveAssetUrl } from '@/lib/api-client';
-import { formatTaka, parseTaka } from '@/lib/format';
 import { useAuth } from '@/components/auth-provider';
 import { Modal, ReceiptModal, ToastBanner, useToast } from '@/components/ui';
+import { posFetch, posUpload, resolveAssetUrl } from '@/lib/api-client';
+import { formatTaka, parseTaka } from '@/lib/format';
 import {
   DEFAULT_PAYMENT_ACCOUNT_ID,
   PAYMENT_METHOD_LABEL,
@@ -39,6 +15,31 @@ import {
   type Sale,
   type StoreSettings,
 } from '@/lib/types';
+import {
+  Banknote,
+  Building2,
+  Camera,
+  Check,
+  Cloud,
+  CreditCard,
+  Gift,
+  LayoutGrid,
+  List,
+  Loader2,
+  Minus,
+  Package,
+  Plus,
+  QrCode,
+  Search,
+  ShoppingCart,
+  Smartphone,
+  Trash2,
+  Trash2 as TrashIcon,
+  Upload,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type CartItem = {
   product: Product;
@@ -1220,15 +1221,24 @@ export default function PosTerminalPage() {
         </div>
 
         {/* Quick Payment Action Buttons */}
-        <div className="grid grid-cols-2 gap-2 border-t border-line p-4">
+        <div className="grid grid-cols-4 gap-2 border-t border-line p-4">
           <button
             type="button"
             disabled={cart.length === 0}
             onClick={() => openCheckout('CASH')}
-            className="btn-primary col-span-2 h-10 text-sm"
+            className="btn-primary col-span-4 h-10 text-sm"
           >
             <Banknote className="h-4 w-4" />
             Pay / Split Tender ({formatTaka(totals.grandTotal)})
+          </button>
+          <button
+            type="button"
+            disabled={cart.length === 0}
+            onClick={() => openCheckout('CASH')}
+            className="btn h-9 justify-center"
+          >
+            <Banknote className="h-3.5 w-3.5" />
+            Cash
           </button>
           <button
             type="button"
@@ -1246,7 +1256,16 @@ export default function PosTerminalPage() {
             className="btn h-9 justify-center"
           >
             <Smartphone className="h-3.5 w-3.5" />
-            bKash / Nagad
+           MFS
+          </button>
+          <button
+            type="button"
+            disabled={cart.length === 0}
+            onClick={() => openCheckout('QR_PAYMENT')}
+            className="btn h-9 justify-center"
+          >
+            <QrCode className="h-3.5 w-3.5" />
+            QR Payment
           </button>
         </div>
       </div>

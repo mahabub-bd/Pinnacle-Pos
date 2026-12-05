@@ -31,7 +31,7 @@ import {
   listSalesPage,
 } from '../domain/pos-service';
 
-const PAYMENT_METHODS = ['CASH', 'BANK_TRANSFER', 'CARD', 'MOBILE_WALLET', 'OTHER'] as const;
+const PAYMENT_METHODS = ['CASH', 'BANK_TRANSFER', 'CARD', 'MOBILE_WALLET', 'QR_PAYMENT', 'OTHER'] as const;
 
 @ApiTags('Sales')
 @ApiCookieAuth(SESSION_COOKIE_NAME)

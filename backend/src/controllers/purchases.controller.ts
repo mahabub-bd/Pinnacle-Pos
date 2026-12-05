@@ -19,7 +19,7 @@ import { AuditEvent } from '../common/audit.decorator';
 import { RequirePermission } from '../common/auth.guard';
 import { formatAuditMinor } from '../domain/audit-service';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
-import { createPurchase, listPurchases, payPurchaseDue } from '../domain/pos-service';
+import { createPurchase, getPurchaseById, listPurchases, payPurchaseDue } from '../domain/pos-service';
 import type { Purchase } from '../domain/types';
 
 @ApiTags('Purchases')
@@ -80,6 +80,16 @@ export class PurchasesController {
   @ApiResponse({ status: 201, description: 'Purchase created.' })
   async create(@Body() body: Parameters<typeof createPurchase>[0]) {
     return createPurchase(body);
+  }
+
+  @Get(':id')
+  @RequirePermission('purchases:manage')
+  @ApiOperation({ summary: 'Get a single purchase order by ID with items and payment history' })
+  @ApiParam({ name: 'id', description: 'Purchase ID' })
+  @ApiResponse({ status: 200, description: 'Purchase order details.' })
+  @ApiResponse({ status: 404, description: 'Purchase order not found.' })
+  async findOne(@Param('id') id: string) {
+    return getPurchaseById(id);
   }
 
   @Post(':id/pay')
