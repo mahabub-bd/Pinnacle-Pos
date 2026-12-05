@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  type LucideIcon,
   ShoppingCart,
   AlertTriangle,
   ArrowUpRight,
@@ -33,6 +34,77 @@ import {
   type Sale,
   type StoreSettings,
 } from '@/lib/types';
+
+type StatTone = 'default' | 'accent' | 'ok' | 'warn' | 'danger';
+
+const STAT_TONE_CLASS: Record<StatTone, string> = {
+  default: 'text-fg',
+  accent: 'text-accent',
+  ok: 'text-ok',
+  warn: 'text-warn',
+  danger: 'text-danger',
+};
+
+/** One stat card: icon + label, optional badge, big value, footer row. */
+function StatCard({
+  label,
+  icon: Icon,
+  value,
+  tone = 'default',
+  badge,
+  footer,
+  href,
+  compact = false,
+  className: extraClass = '',
+}: {
+  label: string;
+  icon: LucideIcon;
+  value: string;
+  tone?: StatTone;
+  badge?: ReactNode;
+  footer?: ReactNode;
+  href?: string;
+  compact?: boolean;
+  className?: string;
+}) {
+  const body = (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-surface-2 text-fg-3 transition-colors group-hover:text-accent">
+            <Icon className="h-3.5 w-3.5" />
+          </span>
+          <span className="truncate font-mono text-[10px] uppercase tracking-[0.11em] text-fg-3">
+            {label}
+          </span>
+        </div>
+        {badge}
+      </div>
+      <div
+        className={`mono-num font-bold ${compact ? 'mt-2 text-lg' : 'mt-3 text-2xl'} ${STAT_TONE_CLASS[tone]}`}
+      >
+        {value}
+      </div>
+      {footer ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-2.5 text-[11px] text-fg-3">
+          {footer}
+        </div>
+      ) : null}
+    </>
+  );
+
+  const className = `panel group flex flex-col ${compact ? 'p-3.5' : 'p-4'} transition-colors ${
+    href ? 'hover:border-accent' : ''
+  } ${extraClass}`;
+
+  return href ? (
+    <Link href={href} className={className}>
+      {body}
+    </Link>
+  ) : (
+    <div className={className}>{body}</div>
+  );
+}
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardSummary | null>(null);
@@ -157,17 +229,13 @@ export default function DashboardPage() {
 
       {/* Primary 4 Executive KPIs */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="panel p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.11em] text-fg-3">
-              Today&apos;s Net Sales
-            </span>
-            {data && data.kpis.salesDeltaPct !== null ? (
-              <span
-                className={`badge ${
-                  data.kpis.salesDeltaPct >= 0 ? 'badge-ok' : 'badge-warn'
-                }`}
-              >
+        <StatCard
+          label="Today's Net Sales"
+          icon={ShoppingCart}
+          value={data ? formatTaka(data.kpis.todaySalesMinor) : '—'}
+          badge={
+            data && data.kpis.salesDeltaPct !== null ? (
+              <span className={`badge ${data.kpis.salesDeltaPct >= 0 ? 'badge-ok' : 'badge-warn'}`}>
                 {data.kpis.salesDeltaPct >= 0 ? (
                   <TrendingUp className="h-3 w-3" />
                 ) : (
@@ -180,154 +248,132 @@ export default function DashboardPage() {
               <span className="font-mono text-[10px] text-fg-3">
                 Yest: {data ? formatTaka(data.kpis.yesterdaySalesMinor) : '—'}
               </span>
-            )}
-          </div>
-          <div className="mono-num mt-1.5 text-2xl font-bold text-fg">
-            {data ? formatTaka(data.kpis.todaySalesMinor) : '—'}
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-fg-3">
-            <span>
-              {data ? `${data.kpis.todaySalesCount} orders` : 'Loading…'} · Collected{' '}
-              {data ? formatTaka(data.kpis.todayCollectedMinor) : '—'}
-            </span>
-            {data && data.kpis.todayDiscountsMinor > 0 ? (
-              <span className="mono-num text-warn">
-                Disc: {formatTaka(data.kpis.todayDiscountsMinor)}
+            )
+          }
+          footer={
+            <>
+              <span>
+                {data ? `${data.kpis.todaySalesCount} orders` : 'Loading…'} · Collected{' '}
+                {data ? formatTaka(data.kpis.todayCollectedMinor) : '—'}
               </span>
-            ) : null}
-          </div>
-        </div>
+              {data && data.kpis.todayDiscountsMinor > 0 ? (
+                <span className="mono-num text-warn">
+                  Disc: {formatTaka(data.kpis.todayDiscountsMinor)}
+                </span>
+              ) : null}
+            </>
+          }
+        />
 
-        <div className="panel p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.11em] text-fg-3">
-              Month-to-Date Sales
-            </span>
+        <StatCard
+          label="Month-to-Date Sales"
+          icon={BarChart3}
+          tone="accent"
+          value={data ? formatTaka(data.kpis.mtdSalesMinor) : '—'}
+          badge={
             <span className="font-mono text-[10px] text-fg-3">
               Avg: {data ? formatTaka(data.kpis.avgOrderValueMinor) : '—'}
             </span>
-          </div>
-          <div className="mono-num mt-1.5 text-2xl font-bold text-accent">
-            {data ? formatTaka(data.kpis.mtdSalesMinor) : '—'}
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-fg-3">
-            <span>{data ? `${data.kpis.mtdSalesCount} orders this month` : 'Loading…'}</span>
-            <span className="mono-num text-ok">
-              GP: {data ? formatTaka(data.kpis.mtdProfitMinor) : '—'}
-            </span>
-          </div>
-        </div>
+          }
+          footer={
+            <>
+              <span>{data ? `${data.kpis.mtdSalesCount} orders this month` : 'Loading…'}</span>
+              <span className="mono-num text-ok">
+                GP: {data ? formatTaka(data.kpis.mtdProfitMinor) : '—'}
+              </span>
+            </>
+          }
+        />
 
-        <div className="panel p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.11em] text-fg-3">
-              Net Profit (Ledger P&amp;L)
-            </span>
-            <span className="badge">
-              {data ? `${data.kpis.grossMarginPct}% GM` : '—'}
-            </span>
-          </div>
-          <div
-            className={`mono-num mt-1.5 text-2xl font-bold ${
-              (data?.kpis.netProfitMinor ?? 0) >= 0 ? 'text-ok' : 'text-danger'
-            }`}
-          >
-            {data ? formatTaka(data.kpis.netProfitMinor) : '—'}
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-fg-3">
-            <span>
-              GP: {data ? formatTaka(data.kpis.grossProfitMinor) : '—'}
-            </span>
-            <span className="text-danger">
-              OpEx: {data ? formatTaka(data.kpis.operatingExpensesMinor) : '—'}
-            </span>
-          </div>
-        </div>
+        <StatCard
+          label="Net Profit (Ledger P&L)"
+          icon={Wallet}
+          tone={(data?.kpis.netProfitMinor ?? 0) >= 0 ? 'ok' : 'danger'}
+          value={data ? formatTaka(data.kpis.netProfitMinor) : '—'}
+          badge={<span className="badge">{data ? `${data.kpis.grossMarginPct}% GM` : '—'}</span>}
+          footer={
+            <>
+              <span>GP: {data ? formatTaka(data.kpis.grossProfitMinor) : '—'}</span>
+              <span className="text-danger">
+                OpEx: {data ? formatTaka(data.kpis.operatingExpensesMinor) : '—'}
+              </span>
+            </>
+          }
+        />
 
-        <div className="panel p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.11em] text-fg-3">
-              Liquid Cash &amp; Bank
-            </span>
-            <Link href="/accounts" className="text-[11px] font-medium text-accent hover:underline">
-              1000–1040
-            </Link>
-          </div>
-          <div className="mono-num mt-1.5 text-2xl font-bold text-ok">
-            {data ? formatTaka(data.kpis.totalLiquidCashMinor) : '—'}
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-fg-3">
-            <span>Cash Drawer (1000): {data ? formatTaka(data.kpis.cashOnHandMinor) : '—'}</span>
-            <span>{data ? `${data.paymentAccounts.length} accts` : ''}</span>
-          </div>
-        </div>
+        <StatCard
+          label="Liquid Cash & Bank"
+          icon={CreditCard}
+          tone="ok"
+          href="/accounts"
+          value={data ? formatTaka(data.kpis.totalLiquidCashMinor) : '—'}
+          badge={<span className="font-mono text-[10px] text-accent">1000–1040</span>}
+          footer={
+            <>
+              <span>Cash Drawer (1000): {data ? formatTaka(data.kpis.cashOnHandMinor) : '—'}</span>
+              <span>{data ? `${data.paymentAccounts.length} accts` : ''}</span>
+            </>
+          }
+        />
       </div>
 
       {/* Secondary 5 Balance Sheet & Store Metrics Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        <Link href="/inventory" className="panel group p-3.5 transition-colors hover:border-accent">
-          <div className="flex items-center justify-between text-fg-3">
-            <span className="font-mono text-[10px] uppercase tracking-wider">Inventory (1200)</span>
-            <Package className="h-3.5 w-3.5 group-hover:text-accent" />
-          </div>
-          <div className="mono-num mt-1 text-lg font-semibold text-fg">
-            {data ? formatTaka(data.kpis.inventoryValueMinor) : '—'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-fg-3">
-            {data ? `${data.kpis.totalUnitsOnHand} units · ${data.kpis.activeProducts} SKUs` : '—'}
-          </div>
-        </Link>
+        <StatCard
+          compact
+          href="/inventory"
+          label="Inventory (1200)"
+          icon={Package}
+          value={data ? formatTaka(data.kpis.inventoryValueMinor) : '—'}
+          footer={
+            <span>
+              {data ? `${data.kpis.totalUnitsOnHand} units · ${data.kpis.activeProducts} SKUs` : '—'}
+            </span>
+          }
+        />
 
-        <Link href="/sales" className="panel group p-3.5 transition-colors hover:border-accent">
-          <div className="flex items-center justify-between text-fg-3">
-            <span className="font-mono text-[10px] uppercase tracking-wider">Receivables (1100)</span>
-            <ArrowUpRight className="h-3.5 w-3.5 group-hover:text-accent" />
-          </div>
-          <div className="mono-num mt-1 text-lg font-semibold text-warn">
-            {data ? formatTaka(data.kpis.receivablesMinor) : '—'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-fg-3">Customer credit due</div>
-        </Link>
+        <StatCard
+          compact
+          href="/sales"
+          label="Receivables (1100)"
+          icon={ArrowUpRight}
+          tone="warn"
+          value={data ? formatTaka(data.kpis.receivablesMinor) : '—'}
+          footer={<span>Customer credit due</span>}
+        />
 
-        <Link href="/purchases" className="panel group p-3.5 transition-colors hover:border-accent">
-          <div className="flex items-center justify-between text-fg-3">
-            <span className="font-mono text-[10px] uppercase tracking-wider">Payables (2000)</span>
-            <Truck className="h-3.5 w-3.5 group-hover:text-accent" />
-          </div>
-          <div className="mono-num mt-1 text-lg font-semibold text-fg">
-            {data ? formatTaka(data.kpis.payablesMinor) : '—'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-fg-3">Supplier AP balance</div>
-        </Link>
+        <StatCard
+          compact
+          href="/purchases"
+          label="Payables (2000)"
+          icon={Truck}
+          value={data ? formatTaka(data.kpis.payablesMinor) : '—'}
+          footer={<span>Supplier AP balance</span>}
+        />
 
-        <Link href="/reports" className="panel group p-3.5 transition-colors hover:border-accent">
-          <div className="flex items-center justify-between text-fg-3">
-            <span className="font-mono text-[10px] uppercase tracking-wider">VAT &amp; Discounts</span>
-            <BookOpen className="h-3.5 w-3.5 group-hover:text-accent" />
-          </div>
-          <div className="mono-num mt-1 text-lg font-semibold text-fg">
-            {data ? formatTaka(data.kpis.vatPayableMinor) : '—'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-fg-3">
-            Discounts (4090): {data ? formatTaka(data.kpis.salesDiscountsMinor) : '—'}
-          </div>
-        </Link>
+        <StatCard
+          compact
+          href="/reports"
+          label="VAT & Discounts"
+          icon={BookOpen}
+          value={data ? formatTaka(data.kpis.vatPayableMinor) : '—'}
+          footer={
+            <span>Discounts (4090): {data ? formatTaka(data.kpis.salesDiscountsMinor) : '—'}</span>
+          }
+        />
 
-        <Link
+        <StatCard
+          compact
           href="/customers"
-          className="panel group col-span-2 p-3.5 transition-colors hover:border-accent sm:col-span-1"
-        >
-          <div className="flex items-center justify-between text-fg-3">
-            <span className="font-mono text-[10px] uppercase tracking-wider">Loyalty &amp; CRM</span>
-            <Gift className="h-3.5 w-3.5 group-hover:text-accent" />
-          </div>
-          <div className="mono-num mt-1 text-lg font-semibold text-accent">
-            {data ? `${data.kpis.totalRewardPointsLiability.toLocaleString()} pts` : '—'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-fg-3">
-            {data ? `${data.kpis.totalCustomers} active customers` : '—'}
-          </div>
-        </Link>
+          label="Loyalty & CRM"
+          icon={Gift}
+          tone="accent"
+          className="col-span-2 sm:col-span-1"
+          value={data ? `${data.kpis.totalRewardPointsLiability.toLocaleString()} pts` : '—'}
+          footer={
+            <span>{data ? `${data.kpis.totalCustomers} active customers` : '—'}</span>
+          }
+        />
       </div>
 
       {/* Main Analytics Row: 14-Day Chart + Payment Liquidity & Mix */}

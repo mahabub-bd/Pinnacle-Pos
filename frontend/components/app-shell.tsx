@@ -268,7 +268,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        <nav className="sidebar-nav min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4">
           {visibleNavGroups.map((group) => (
             <div key={group.label}>
               <div className="mb-1.5 px-2.5 font-mono text-[9px] font-medium uppercase tracking-[0.14em] text-deep-fg-2/70">

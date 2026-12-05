@@ -3,6 +3,7 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 @theme inline {
+  --font-mono: var(--font-quicksand), system-ui, -apple-system, sans-serif;
   --color-bg: var(--bg);
   --color-bg-2: var(--bg-2);
   --color-surface: var(--surface);
@@ -88,10 +89,26 @@
   --ok-wash: rgba(47, 191, 107, 0.14);
 }
 
+/* Sidebar nav scrollbar: match the sidebar background instead of the OS default. */
+.sidebar-nav {
+  scrollbar-width: thin;
+  scrollbar-color: var(--deep-line) var(--deep);
+}
+.sidebar-nav::-webkit-scrollbar {
+  width: 8px;
+}
+.sidebar-nav::-webkit-scrollbar-track {
+  background: var(--deep);
+}
+.sidebar-nav::-webkit-scrollbar-thumb {
+  background: var(--deep-line);
+  border-radius: 4px;
+}
+
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-quicksand), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
