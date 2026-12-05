@@ -15,8 +15,11 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequireAuth, RequirePermission } from '../common/auth.guard';
+import { formatAuditMinor } from '../domain/audit-service';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
+import type { RegisterShift } from '../domain/types';
 import {
   closeRegisterShift,
   getActiveShift,
@@ -39,6 +42,20 @@ export class ShiftsController {
 
   @Post()
   @RequirePermission('shifts:manage')
+  @AuditEvent({
+    action: 'SHIFT_OPEN',
+    module: 'SHIFTS',
+    entityType: 'RegisterShift',
+    getEntityId: ({ response }) => (response as RegisterShift | undefined)?.id ?? null,
+    getEntityLabel: ({ response }) => (response as RegisterShift | undefined)?.shiftNo ?? null,
+    getSummary: ({ body, response }) => {
+      const shift = response as RegisterShift | undefined;
+      const opening = formatAuditMinor(shift?.openingFloatMinor ?? Number(body.openingFloatMinor ?? 0));
+      return shift
+        ? `Opened shift ${shift.shiftNo} for ${shift.cashierName} with float ${opening}`
+        : `Opened register shift (${opening})`;
+    },
+  })
   @ApiOperation({ summary: 'Open a new cash register shift' })
   @ApiBody({
     schema: {
@@ -60,6 +77,18 @@ export class ShiftsController {
   @Post(':id/close')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('shifts:manage')
+  @AuditEvent({
+    action: 'SHIFT_CLOSE',
+    module: 'SHIFTS',
+    entityType: 'RegisterShift',
+    getEntityId: ({ params, response }) => (response as RegisterShift | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => (response as RegisterShift | undefined)?.shiftNo ?? null,
+    getSummary: ({ params, response }) => {
+      const shift = response as RegisterShift | undefined;
+      if (!shift) return `Closed register shift ${params.id}`;
+      return `Closed shift ${shift.shiftNo} (counted ${formatAuditMinor(shift.countedCashMinor ?? 0)}, variance ${formatAuditMinor(shift.varianceMinor ?? 0)})`;
+    },
+  })
   @ApiOperation({ summary: 'Close an open register shift and record cash count variance' })
   @ApiParam({ name: 'id', description: 'Register shift ID' })
   @ApiBody({

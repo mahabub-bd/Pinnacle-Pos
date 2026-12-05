@@ -7,8 +7,10 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequireAnyPermission, RequirePermission } from '../common/auth.guard';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
+import type { Role } from '../domain/types';
 import { createRole, deleteRole, listRoles, updateRole } from '../domain/user-service';
 
 @ApiTags('Roles')
@@ -25,6 +27,20 @@ export class RolesController {
 
   @Post()
   @RequirePermission('users:manage')
+  @AuditEvent({
+    action: 'ROLE_CREATE',
+    module: 'ROLES',
+    entityType: 'Role',
+    getEntityId: ({ response }) => (response as Role | undefined)?.id ?? null,
+    getEntityLabel: ({ response, body }) =>
+      (response as Role | undefined)?.code ?? (typeof body.code === 'string' ? body.code : null),
+    getSummary: ({ response, body }) => {
+      const r = response as Role | undefined;
+      return r
+        ? `Created role "${r.name}" (${r.code}) with ${r.permissions.length} permissions`
+        : `Created role "${String(body.name ?? '')}"`;
+    },
+  })
   @ApiOperation({ summary: 'Create a custom RBAC role' })
   @ApiBody({
     schema: {
@@ -49,6 +65,19 @@ export class RolesController {
 
   @Patch(':id')
   @RequirePermission('users:manage')
+  @AuditEvent({
+    action: 'ROLE_UPDATE',
+    module: 'ROLES',
+    entityType: 'Role',
+    getEntityId: ({ params, response }) => (response as Role | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => (response as Role | undefined)?.code ?? null,
+    getSummary: ({ params, response }) => {
+      const r = response as Role | undefined;
+      return r
+        ? `Updated role "${r.name}" (${r.code}, ${r.permissions.length} permissions)`
+        : `Updated role ${params.id}`;
+    },
+  })
   @ApiOperation({ summary: 'Update a role name, description, or permissions' })
   @ApiParam({ name: 'id', description: 'Role ID' })
   @ApiBody({
@@ -71,6 +100,13 @@ export class RolesController {
 
   @Delete(':id')
   @RequirePermission('users:manage')
+  @AuditEvent({
+    action: 'ROLE_DELETE',
+    module: 'ROLES',
+    entityType: 'Role',
+    getEntityId: ({ params }) => params.id ?? null,
+    getSummary: ({ params }) => `Deleted role ${params.id}`,
+  })
   @ApiOperation({ summary: 'Delete a non-system role (must have no assigned users)' })
   @ApiParam({ name: 'id', description: 'Role ID' })
   @ApiResponse({ status: 200, schema: { example: { deleted: true } } })

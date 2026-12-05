@@ -1,8 +1,10 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { ApiBody, ApiCookieAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequirePermission } from '../common/auth.guard';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
 import { createSupplier, listSuppliers } from '../domain/pos-service';
+import type { Supplier } from '../domain/types';
 
 @ApiTags('Suppliers')
 @ApiCookieAuth(SESSION_COOKIE_NAME)
@@ -18,6 +20,18 @@ export class SuppliersController {
 
   @Post()
   @RequirePermission('purchases:manage')
+  @AuditEvent({
+    action: 'SUPPLIER_CREATE',
+    module: 'SUPPLIERS',
+    entityType: 'Supplier',
+    getEntityId: ({ response }) => (response as Supplier | undefined)?.id ?? null,
+    getEntityLabel: ({ response, body }) =>
+      (response as Supplier | undefined)?.name ?? (typeof body.name === 'string' ? body.name : null),
+    getSummary: ({ response, body }) => {
+      const s = response as Supplier | undefined;
+      return s ? `Created supplier "${s.name}"` : `Created supplier "${String(body.name ?? '')}"`;
+    },
+  })
   @ApiOperation({ summary: 'Create a new supplier' })
   @ApiBody({
     schema: {

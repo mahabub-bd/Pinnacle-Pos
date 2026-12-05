@@ -3,6 +3,7 @@ import { config as loadEnv } from 'dotenv';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
@@ -47,6 +48,13 @@ async function bootstrap() {
   });
 
   app.set('trust proxy', 1);
+  // Security headers (HSTS, nosniff, frame-ancestors, etc.). Cross-origin resource
+  // policy is relaxed so the frontend origin can load /uploads product images.
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.use(cookieParser());
   app.enableCors({
     origin: resolveCorsOrigins(),

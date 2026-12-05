@@ -8,12 +8,14 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import {
   RequireAnyPermission,
   RequireAuth,
   RequirePermission,
 } from '../common/auth.guard';
 import { CurrentUser } from '../common/current-user.decorator';
+import { formatAuditMinor } from '../domain/audit-service';
 import {
   createChartAccount,
   createFundsTransfer,
@@ -25,7 +27,7 @@ import {
   updateChartAccount,
 } from '../domain/accounting';
 import { assertAnyPermission, SESSION_COOKIE_NAME } from '../domain/auth';
-import type { UserAccount } from '../domain/types';
+import type { ChartAccount, UserAccount } from '../domain/types';
 
 const ACCOUNT_TYPES = ['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'] as const;
 
@@ -73,6 +75,22 @@ export class AccountsController {
 
   @Post()
   @RequirePermission('accounts:manage')
+  @AuditEvent({
+    action: 'ACCOUNT_CREATE',
+    module: 'ACCOUNTS',
+    entityType: 'ChartAccount',
+    getEntityId: ({ response }) => (response as ChartAccount | undefined)?.id ?? null,
+    getEntityLabel: ({ response, body }) => {
+      const a = response as ChartAccount | undefined;
+      return a ? `${a.code} · ${a.name}` : (typeof body.code === 'string' ? body.code : null);
+    },
+    getSummary: ({ response, body }) => {
+      const a = response as ChartAccount | undefined;
+      return a
+        ? `Created chart account ${a.code} — ${a.name} (${a.type})`
+        : `Created chart account ${String(body.code ?? '')}`;
+    },
+  })
   @ApiOperation({ summary: 'Create a custom chart-of-accounts entry' })
   @ApiBody({
     schema: {
@@ -98,6 +116,17 @@ export class AccountsController {
 
   @Post('transfers')
   @RequirePermission('accounts:manage')
+  @AuditEvent({
+    action: 'FUNDS_TRANSFER',
+    module: 'ACCOUNTS',
+    entityType: 'JournalEntry',
+    getEntityId: ({ response }) => {
+      const r = response as { journalEntryId?: string; id?: string } | undefined;
+      return r?.journalEntryId ?? r?.id ?? null;
+    },
+    getSummary: ({ body }) =>
+      `Transferred ${formatAuditMinor(Number(body.amountMinor ?? 0))} from ${String(body.fromAccountId ?? '')} to ${String(body.toAccountId ?? '')}`,
+  })
   @ApiOperation({ summary: 'Transfer funds between two active payment accounts' })
   @ApiBody({
     schema: {
@@ -119,6 +148,17 @@ export class AccountsController {
 
   @Post('opening-balances')
   @RequirePermission('accounts:manage')
+  @AuditEvent({
+    action: 'OPENING_BALANCE',
+    module: 'ACCOUNTS',
+    entityType: 'JournalEntry',
+    getEntityId: ({ response }) => {
+      const r = response as { journalEntryId?: string; id?: string } | undefined;
+      return r?.journalEntryId ?? r?.id ?? null;
+    },
+    getSummary: ({ body }) =>
+      `Posted opening balance of ${formatAuditMinor(Number(body.amountMinor ?? 0))} (${String(body.assetAccountId ?? '')} / ${String(body.equityAccountId ?? '')})`,
+  })
   @ApiOperation({ summary: 'Post an opening balance entry (Asset vs. Equity)' })
   @ApiBody({
     schema: {
@@ -140,6 +180,22 @@ export class AccountsController {
 
   @Post('journals')
   @RequirePermission('accounts:manage')
+  @AuditEvent({
+    action: 'MANUAL_JOURNAL',
+    module: 'ACCOUNTS',
+    entityType: 'JournalEntry',
+    getEntityId: ({ response }) => {
+      const r = response as { journalEntryId?: string; id?: string } | undefined;
+      return r?.journalEntryId ?? r?.id ?? null;
+    },
+    getEntityLabel: ({ body }) =>
+      typeof body.description === 'string' ? body.description.trim() : null,
+    getSummary: ({ body }) => {
+      const desc = String(body.description ?? '').trim();
+      const lines = Array.isArray(body.lines) ? body.lines.length : 0;
+      return `Posted manual journal (${lines} lines)${desc ? `: ${desc}` : ''}`;
+    },
+  })
   @ApiOperation({ summary: 'Create a balanced manual double-entry journal entry' })
   @ApiBody({
     schema: {
@@ -182,6 +238,21 @@ export class AccountsController {
 
   @Patch(':id')
   @RequirePermission('accounts:manage')
+  @AuditEvent({
+    action: 'ACCOUNT_UPDATE',
+    module: 'ACCOUNTS',
+    entityType: 'ChartAccount',
+    getEntityId: ({ params, response }) =>
+      (response as ChartAccount | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => {
+      const a = response as ChartAccount | undefined;
+      return a ? `${a.code} · ${a.name}` : null;
+    },
+    getSummary: ({ params, response }) => {
+      const a = response as ChartAccount | undefined;
+      return a ? `Updated chart account ${a.code} — ${a.name}` : `Updated chart account ${params.id}`;
+    },
+  })
   @ApiOperation({ summary: 'Update a non-system chart account' })
   @ApiParam({ name: 'id', description: 'Chart account ID' })
   @ApiBody({

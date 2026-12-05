@@ -61,9 +61,6 @@ export default function LoginPage() {
             P
           </div>
           <h1 className="text-2xl font-semibold tracking-[-0.02em] text-fg">Pinnacle POS</h1>
-          <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-fg-3">
-            Role-Based Point of Sale &amp; Double-Entry Ledger
-          </p>
         </div>
 
         <div className="panel p-6">

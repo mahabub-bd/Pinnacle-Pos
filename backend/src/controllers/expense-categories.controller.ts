@@ -8,6 +8,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequirePermission } from '../common/auth.guard';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
 import {
@@ -16,6 +17,7 @@ import {
   listExpenseCategories,
   updateExpenseCategory,
 } from '../domain/expense-category-service';
+import type { ExpenseCategory } from '../domain/types';
 
 @ApiTags('Expense Categories')
 @ApiCookieAuth(SESSION_COOKIE_NAME)
@@ -39,6 +41,21 @@ export class ExpenseCategoriesController {
 
   @Post()
   @RequirePermission('expenses:manage')
+  @AuditEvent({
+    action: 'EXPENSE_CATEGORY_CREATE',
+    module: 'EXPENSES',
+    entityType: 'ExpenseCategory',
+    getEntityId: ({ response }) => (response as ExpenseCategory | undefined)?.id ?? null,
+    getEntityLabel: ({ response, body }) =>
+      (response as ExpenseCategory | undefined)?.name ??
+      (typeof body.name === 'string' ? body.name : null),
+    getSummary: ({ response, body }) => {
+      const c = response as ExpenseCategory | undefined;
+      return c
+        ? `Created expense category "${c.name}"`
+        : `Created expense category "${String(body.name ?? '')}"`;
+    },
+  })
   @ApiOperation({ summary: 'Create an expense category' })
   @ApiBody({
     schema: {
@@ -61,6 +78,20 @@ export class ExpenseCategoriesController {
 
   @Patch(':id')
   @RequirePermission('expenses:manage')
+  @AuditEvent({
+    action: 'EXPENSE_CATEGORY_UPDATE',
+    module: 'EXPENSES',
+    entityType: 'ExpenseCategory',
+    getEntityId: ({ params, response }) =>
+      (response as ExpenseCategory | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => (response as ExpenseCategory | undefined)?.name ?? null,
+    getSummary: ({ params, response }) => {
+      const c = response as ExpenseCategory | undefined;
+      return c
+        ? `Updated expense category "${c.name}"`
+        : `Updated expense category ${params.id}`;
+    },
+  })
   @ApiOperation({ summary: 'Update an expense category' })
   @ApiParam({ name: 'id', description: 'Expense category ID' })
   @ApiBody({
@@ -86,6 +117,13 @@ export class ExpenseCategoriesController {
 
   @Delete(':id')
   @RequirePermission('expenses:manage')
+  @AuditEvent({
+    action: 'EXPENSE_CATEGORY_DELETE',
+    module: 'EXPENSES',
+    entityType: 'ExpenseCategory',
+    getEntityId: ({ params }) => params.id ?? null,
+    getSummary: ({ params }) => `Deleted expense category ${params.id}`,
+  })
   @ApiOperation({ summary: 'Delete an expense category' })
   @ApiParam({ name: 'id', description: 'Expense category ID' })
   @ApiResponse({ status: 200, schema: { example: { deleted: true } } })

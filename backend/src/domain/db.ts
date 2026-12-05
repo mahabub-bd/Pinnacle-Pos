@@ -2,7 +2,7 @@ import { config as loadEnv } from 'dotenv';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { hashPassword } from './password';
-import { SYSTEM_ROLES, SYSTEM_ROLE_IDS } from './rbac';
+import { ALL_PERMISSION_KEYS, SYSTEM_ROLES, SYSTEM_ROLE_IDS } from './rbac';
 import { ACCOUNT_IDS } from './types';
 
 // Load env before any pool or Prisma client is created. Module-level imports
@@ -471,6 +471,32 @@ CREATE TABLE IF NOT EXISTS reward_point_transactions (
 );
 CREATE INDEX IF NOT EXISTS idx_reward_tx_customer ON reward_point_transactions(customer_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_reward_tx_sale ON reward_point_transactions(sale_id);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  actor_name TEXT NOT NULL,
+  actor_username TEXT,
+  actor_role TEXT,
+  action TEXT NOT NULL,
+  module TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT,
+  entity_label TEXT,
+  summary TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'SUCCESS' CHECK (status IN ('SUCCESS', 'FAILURE')),
+  method TEXT,
+  path TEXT,
+  ip_address TEXT,
+  user_agent TEXT,
+  metadata JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_module_created ON audit_logs(module, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_created ON audit_logs(actor_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action);
 `;
 
 const SYSTEM_ACCOUNTS: Array<{
@@ -536,6 +562,12 @@ async function initAndSeed(pool: Pool): Promise<void> {
         [role.id, role.code, role.name, role.description, JSON.stringify(role.permissions), now],
       );
     }
+
+    // Ensure Administrator role always retains all latest permission keys
+    await client.query(
+      `UPDATE roles SET permissions = $1::jsonb, updated_at = $2 WHERE id = $3`,
+      [JSON.stringify(ALL_PERMISSION_KEYS), now, SYSTEM_ROLE_IDS.ADMIN],
+    );
 
     // Seed default staff users if none exist yet
     const { rows: userCountRows } = await client.query<{ count: string }>(

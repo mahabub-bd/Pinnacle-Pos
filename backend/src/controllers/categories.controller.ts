@@ -8,8 +8,10 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequireAnyPermission, RequirePermission } from '../common/auth.guard';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
+import type { ProductCategory } from '../domain/types';
 import {
   createCategory,
   deleteCategory,
@@ -46,6 +48,20 @@ export class CategoriesController {
 
   @Post()
   @RequirePermission('products:manage')
+  @AuditEvent({
+    action: 'CATEGORY_CREATE',
+    module: 'CATEGORIES',
+    entityType: 'ProductCategory',
+    getEntityId: ({ response }) => (response as ProductCategory | undefined)?.id ?? null,
+    getEntityLabel: ({ response, body }) =>
+      (response as ProductCategory | undefined)?.name ?? (typeof body.name === 'string' ? body.name : null),
+    getSummary: ({ response, body }) => {
+      const c = response as ProductCategory | undefined;
+      return c
+        ? `Created product category "${c.name}"`
+        : `Created product category "${String(body.name ?? '')}"`;
+    },
+  })
   @ApiOperation({ summary: 'Create a product category or subcategory' })
   @ApiBody({
     schema: {
@@ -68,6 +84,18 @@ export class CategoriesController {
 
   @Patch(':id')
   @RequirePermission('products:manage')
+  @AuditEvent({
+    action: 'CATEGORY_UPDATE',
+    module: 'CATEGORIES',
+    entityType: 'ProductCategory',
+    getEntityId: ({ params, response }) =>
+      (response as ProductCategory | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => (response as ProductCategory | undefined)?.name ?? null,
+    getSummary: ({ params, response }) => {
+      const c = response as ProductCategory | undefined;
+      return c ? `Updated product category "${c.name}"` : `Updated product category ${params.id}`;
+    },
+  })
   @ApiOperation({ summary: 'Update a product category' })
   @ApiParam({ name: 'id', description: 'Category ID' })
   @ApiBody({
@@ -93,6 +121,13 @@ export class CategoriesController {
 
   @Delete(':id')
   @RequirePermission('products:manage')
+  @AuditEvent({
+    action: 'CATEGORY_DELETE',
+    module: 'CATEGORIES',
+    entityType: 'ProductCategory',
+    getEntityId: ({ params }) => params.id ?? null,
+    getSummary: ({ params }) => `Deleted product category ${params.id}`,
+  })
   @ApiOperation({ summary: 'Delete a product category (fails if it has subcategories or assigned products)' })
   @ApiParam({ name: 'id', description: 'Category ID' })
   @ApiResponse({ status: 200, schema: { example: { deleted: true } } })

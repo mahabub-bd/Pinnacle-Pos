@@ -8,6 +8,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequireAnyPermission, RequirePermission } from '../common/auth.guard';
 import { CurrentUser } from '../common/current-user.decorator';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
@@ -42,6 +43,21 @@ export class UsersController {
 
   @Post()
   @RequirePermission('users:manage')
+  @AuditEvent({
+    action: 'USER_CREATE',
+    module: 'USERS',
+    entityType: 'User',
+    getEntityId: ({ response }) => (response as UserAccount | undefined)?.id ?? null,
+    getEntityLabel: ({ response, body }) =>
+      (response as UserAccount | undefined)?.username ??
+      (typeof body.username === 'string' ? body.username : null),
+    getSummary: ({ response, body }) => {
+      const u = response as UserAccount | undefined;
+      return u
+        ? `Created staff user ${u.fullName} (@${u.username}, role: ${u.roleName})`
+        : `Created staff user "${String(body.username ?? '')}"`;
+    },
+  })
   @ApiOperation({ summary: 'Create a staff user account' })
   @ApiBody({
     schema: {
@@ -65,6 +81,20 @@ export class UsersController {
 
   @Patch(':id')
   @RequirePermission('users:manage')
+  @AuditEvent({
+    action: 'USER_UPDATE',
+    module: 'USERS',
+    entityType: 'User',
+    getEntityId: ({ params, response }) =>
+      (response as UserAccount | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => (response as UserAccount | undefined)?.username ?? null,
+    getSummary: ({ params, response }) => {
+      const u = response as UserAccount | undefined;
+      return u
+        ? `Updated staff user ${u.fullName} (@${u.username}, active: ${u.active})`
+        : `Updated staff user ${params.id}`;
+    },
+  })
   @ApiOperation({ summary: 'Update a staff user account' })
   @ApiParam({ name: 'id', description: 'User ID' })
   @ApiBody({
@@ -92,6 +122,13 @@ export class UsersController {
 
   @Delete(':id')
   @RequirePermission('users:manage')
+  @AuditEvent({
+    action: 'USER_DELETE',
+    module: 'USERS',
+    entityType: 'User',
+    getEntityId: ({ params }) => params.id ?? null,
+    getSummary: ({ params }) => `Deleted staff user ${params.id}`,
+  })
   @ApiOperation({ summary: 'Delete a staff user account' })
   @ApiParam({ name: 'id', description: 'User ID' })
   @ApiResponse({ status: 200, schema: { example: { deleted: true } } })

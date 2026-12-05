@@ -14,6 +14,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequirePermission } from '../common/auth.guard';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
 import { AppError } from '../domain/db';
@@ -40,6 +41,21 @@ export class UploadsController {
 
   @Post()
   @RequirePermission('products:manage')
+  @AuditEvent({
+    action: 'IMAGE_UPLOAD',
+    module: 'PRODUCTS',
+    entityType: 'ProductImage',
+    getEntityLabel: ({ response }) => {
+      const r = response as { url?: string; key?: string } | undefined;
+      return r?.key ?? r?.url ?? null;
+    },
+    getSummary: ({ response }) => {
+      const r = response as { url?: string; storage?: string } | undefined;
+      return r?.url
+        ? `Uploaded product image (${r.storage ?? 'storage'}): ${r.url}`
+        : 'Uploaded product image';
+    },
+  })
   @ApiOperation({ summary: 'Upload a product image (JPEG, PNG, WebP, or GIF)' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({

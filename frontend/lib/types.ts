@@ -734,3 +734,68 @@ export interface ComprehensiveReport {
     }>;
   };
 }
+
+export type AuditStatus = 'SUCCESS' | 'FAILURE';
+
+export type AuditModule =
+  | 'AUTH'
+  | 'SALES'
+  | 'SHIFTS'
+  | 'PRODUCTS'
+  | 'CATEGORIES'
+  | 'INVENTORY'
+  | 'CUSTOMERS'
+  | 'SUPPLIERS'
+  | 'PURCHASES'
+  | 'ACCOUNTS'
+  | 'EXPENSES'
+  | 'USERS'
+  | 'ROLES'
+  | 'SETTINGS'
+  | 'SYSTEM';
+
+export interface AuditLogEntry {
+  id: string;
+  actorId: string | null;
+  actorName: string;
+  actorUsername: string | null;
+  actorRole: string | null;
+  action: string;
+  module: string;
+  entityType: string;
+  entityId: string | null;
+  entityLabel: string | null;
+  summary: string;
+  status: AuditStatus;
+  method: string | null;
+  path: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface AuditLogActorFacet {
+  id: string | null;
+  name: string;
+  username: string | null;
+}
+
+export interface AuditLogsPageData {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  summary: {
+    totalEvents: number;
+    todayEvents: number;
+    failedEvents: number;
+    uniqueActors: number;
+  };
+  facets: {
+    modules: string[];
+    actions: string[];
+    actors: AuditLogActorFacet[];
+  };
+}

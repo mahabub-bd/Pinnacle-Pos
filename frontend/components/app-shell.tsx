@@ -18,6 +18,7 @@ import {
   FolderKanban,
   BarChart3,
   ShieldCheck,
+  ClipboardList,
   Settings,
   Sun,
   Moon,
@@ -80,6 +81,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Administration',
     items: [
       { href: '/users', label: 'Users & Roles', icon: ShieldCheck, anyOf: ['users:view', 'users:manage'] },
+      { href: '/audit-logs', label: 'Audit Logs', icon: ClipboardList, anyOf: ['audit:view'] },
       { href: '/settings', label: 'Business Settings', icon: Settings, anyOf: ['settings:manage'] },
     ],
   },

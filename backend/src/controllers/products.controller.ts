@@ -18,8 +18,10 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequireAnyPermission, RequirePermission } from '../common/auth.guard';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
+import type { Product } from '../domain/types';
 import {
   adjustProductStock,
   createProduct,
@@ -55,6 +57,22 @@ export class ProductsController {
 
   @Post()
   @RequirePermission('products:manage')
+  @AuditEvent({
+    action: 'PRODUCT_CREATE',
+    module: 'PRODUCTS',
+    entityType: 'Product',
+    getEntityId: ({ response }) => (response as Product | undefined)?.id ?? null,
+    getEntityLabel: ({ response, body }) => {
+      const p = response as Product | undefined;
+      return p ? `${p.sku} · ${p.name}` : (typeof body.name === 'string' ? body.name : null);
+    },
+    getSummary: ({ response, body }) => {
+      const p = response as Product | undefined;
+      return p
+        ? `Created product "${p.name}" (SKU: ${p.sku})`
+        : `Created product "${String(body.name ?? '')}"`;
+    },
+  })
   @ApiOperation({ summary: 'Create a new product', description: 'Requires `products:manage` permission.' })
   @ApiBody({
     schema: {
@@ -84,6 +102,20 @@ export class ProductsController {
 
   @Patch(':id')
   @RequirePermission('products:manage')
+  @AuditEvent({
+    action: 'PRODUCT_UPDATE',
+    module: 'PRODUCTS',
+    entityType: 'Product',
+    getEntityId: ({ params, response }) => (response as Product | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => {
+      const p = response as Product | undefined;
+      return p ? `${p.sku} · ${p.name}` : null;
+    },
+    getSummary: ({ params, response }) => {
+      const p = response as Product | undefined;
+      return p ? `Updated product "${p.name}" (SKU: ${p.sku})` : `Updated product ${params.id}`;
+    },
+  })
   @ApiOperation({ summary: 'Update a product by ID' })
   @ApiParam({ name: 'id', description: 'Product ID' })
   @ApiBody({
@@ -116,6 +148,25 @@ export class ProductsController {
   @Post(':id/adjust')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('products:manage')
+  @AuditEvent({
+    action: 'STOCK_ADJUST',
+    module: 'INVENTORY',
+    entityType: 'Product',
+    getEntityId: ({ params, response }) => (response as Product | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => {
+      const p = response as Product | undefined;
+      return p ? `${p.sku} · ${p.name}` : null;
+    },
+    getSummary: ({ body, params, response }) => {
+      const p = response as Product | undefined;
+      const delta = Number(body.qtyDelta ?? 0);
+      const sign = delta > 0 ? `+${delta}` : String(delta);
+      const reason = String(body.reason ?? '').trim();
+      return p
+        ? `Adjusted stock for "${p.name}" (${p.sku}) by ${sign} → ${p.stockQty} ${p.unit}${reason ? ` (${reason})` : ''}`
+        : `Adjusted stock for product ${params.id} by ${sign}`;
+    },
+  })
   @ApiOperation({
     summary: 'Adjust product stock quantity',
     description: 'Records a stock movement and posts the corresponding inventory adjustment journal entry.',

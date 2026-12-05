@@ -15,9 +15,12 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequirePermission } from '../common/auth.guard';
+import { formatAuditMinor } from '../domain/audit-service';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
 import { createPurchase, listPurchases, payPurchaseDue } from '../domain/pos-service';
+import type { Purchase } from '../domain/types';
 
 @ApiTags('Purchases')
 @ApiCookieAuth(SESSION_COOKIE_NAME)
@@ -33,6 +36,18 @@ export class PurchasesController {
 
   @Post()
   @RequirePermission('purchases:manage')
+  @AuditEvent({
+    action: 'PURCHASE_CREATE',
+    module: 'PURCHASES',
+    entityType: 'Purchase',
+    getEntityId: ({ response }) => (response as Purchase | undefined)?.id ?? null,
+    getEntityLabel: ({ response }) => (response as Purchase | undefined)?.referenceNo ?? null,
+    getSummary: ({ response }) => {
+      const p = response as Purchase | undefined;
+      if (!p) return 'Recorded supplier purchase';
+      return `Recorded purchase ${p.referenceNo} from ${p.supplierName} (${formatAuditMinor(p.totalMinor)}, ${p.status})`;
+    },
+  })
   @ApiOperation({
     summary: 'Record a supplier purchase',
     description: 'Increases product stock, updates weighted/cost pricing, and posts Inventory & Accounts Payable journals.',
@@ -70,6 +85,20 @@ export class PurchasesController {
   @Post(':id/pay')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('purchases:manage')
+  @AuditEvent({
+    action: 'PURCHASE_PAYMENT',
+    module: 'PURCHASES',
+    entityType: 'Purchase',
+    getEntityId: ({ params, response }) => (response as Purchase | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => (response as Purchase | undefined)?.referenceNo ?? null,
+    getSummary: ({ body, params, response }) => {
+      const p = response as Purchase | undefined;
+      const amt = formatAuditMinor(Number(body.amountMinor ?? 0));
+      return p
+        ? `Paid ${amt} toward purchase ${p.referenceNo} (due remaining: ${formatAuditMinor(p.dueMinor)})`
+        : `Paid ${amt} toward purchase ${params.id}`;
+    },
+  })
   @ApiOperation({ summary: 'Pay remaining supplier balance on a purchase' })
   @ApiParam({ name: 'id', description: 'Purchase ID' })
   @ApiBody({

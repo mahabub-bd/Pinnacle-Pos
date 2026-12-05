@@ -1,8 +1,10 @@
 import { Body, Controller, Get, Patch } from '@nestjs/common';
 import { ApiBody, ApiCookieAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequireAuth, RequirePermission } from '../common/auth.guard';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
 import { getStoreSettings, updateStoreSettings } from '../domain/pos-service';
+import type { StoreSettings } from '../domain/types';
 
 @ApiTags('Settings')
 @ApiCookieAuth(SESSION_COOKIE_NAME)
@@ -18,6 +20,20 @@ export class SettingsController {
 
   @Patch()
   @RequirePermission('settings:manage')
+  @AuditEvent({
+    action: 'SETTINGS_UPDATE',
+    module: 'SETTINGS',
+    entityType: 'StoreSetting',
+    getEntityId: () => '1',
+    getEntityLabel: ({ response }) =>
+      (response as StoreSettings | undefined)?.storeName ?? 'Store Settings',
+    getSummary: ({ body }) => {
+      const keys = Object.keys(body).filter((k) => body[k] !== undefined);
+      return keys.length > 0
+        ? `Updated store settings (${keys.join(', ')})`
+        : 'Updated store settings';
+    },
+  })
   @ApiOperation({ summary: 'Update store settings' })
   @ApiBody({
     schema: {

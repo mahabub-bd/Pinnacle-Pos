@@ -17,8 +17,11 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AuditEvent } from '../common/audit.decorator';
 import { RequireAnyPermission, RequirePermission } from '../common/auth.guard';
+import { formatAuditMinor } from '../domain/audit-service';
 import { SESSION_COOKIE_NAME } from '../domain/auth';
+import type { Sale } from '../domain/types';
 import {
   collectSaleDuePayment,
   createPosSale,
@@ -58,6 +61,18 @@ export class SalesController {
 
   @Post()
   @RequirePermission('pos:sell')
+  @AuditEvent({
+    action: 'SALE_CREATE',
+    module: 'SALES',
+    entityType: 'Sale',
+    getEntityId: ({ response }) => (response as Sale | undefined)?.id ?? null,
+    getEntityLabel: ({ response }) => (response as Sale | undefined)?.receiptNo ?? null,
+    getSummary: ({ response }) => {
+      const s = response as Sale | undefined;
+      if (!s) return 'Completed POS sale';
+      return `Completed POS sale ${s.receiptNo} for ${s.customerName} (${formatAuditMinor(s.totalMinor)}, ${s.status})`;
+    },
+  })
   @ApiOperation({
     summary: 'Complete a POS checkout sale',
     description: 'Deducts inventory, awards/redeems loyalty points, and posts double-entry revenue/COGS/tax journals.',
@@ -120,6 +135,21 @@ export class SalesController {
   @Post(':id/pay')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('sales:return')
+  @AuditEvent({
+    action: 'SALE_DUE_COLLECT',
+    module: 'SALES',
+    entityType: 'Sale',
+    getEntityId: ({ params, response }) => (response as Sale | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => (response as Sale | undefined)?.receiptNo ?? null,
+    getSummary: ({ body, params, response }) => {
+      const s = response as Sale | undefined;
+      const amt = formatAuditMinor(Number(body.amountMinor ?? 0));
+      const method = String(body.method ?? 'PAYMENT');
+      return s
+        ? `Collected ${amt} (${method}) on sale ${s.receiptNo} (due remaining: ${formatAuditMinor(s.dueMinor)})`
+        : `Collected ${amt} due payment on sale ${params.id}`;
+    },
+  })
   @ApiOperation({ summary: 'Collect a due payment against a credit/partially paid sale' })
   @ApiParam({ name: 'id', description: 'Sale ID' })
   @ApiBody({
@@ -145,6 +175,21 @@ export class SalesController {
   @Post(':id/return')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('sales:return')
+  @AuditEvent({
+    action: 'SALE_RETURN',
+    module: 'SALES',
+    entityType: 'Sale',
+    getEntityId: ({ params, response }) => (response as Sale | undefined)?.id ?? params.id ?? null,
+    getEntityLabel: ({ response }) => (response as Sale | undefined)?.receiptNo ?? null,
+    getSummary: ({ body, params, response }) => {
+      const s = response as Sale | undefined;
+      const method = String(body.refundMethod ?? 'REFUND');
+      const count = Array.isArray(body.items) ? body.items.length : 0;
+      return s
+        ? `Processed return of ${count} line(s) on ${s.receiptNo} via ${method} (total refunded: ${formatAuditMinor(s.refundedMinor)})`
+        : `Processed return on sale ${params.id}`;
+    },
+  })
   @ApiOperation({ summary: 'Process a full or partial sale return and refund' })
   @ApiParam({ name: 'id', description: 'Sale ID' })
   @ApiBody({

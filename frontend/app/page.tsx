@@ -458,13 +458,13 @@ export default function DashboardPage() {
                 </div>
               </>
             ) : null}
-            <div className="flex h-48 items-end gap-1.5 pt-2">
+            <div className="flex h-64 items-end gap-1.5">
               {(data?.dailyTrend ?? []).map((day) => {
                 if (trendMode === 'orders') {
                   const pct = day.count > 0 ? Math.max(8, Math.round((day.count / trendStats.maxCount) * 100)) : 5;
                   return (
-                    <div key={day.day} className="group flex flex-1 flex-col items-center gap-1.5">
-                      <div className="relative flex h-36 w-full items-end justify-center">
+                    <div key={day.day} className="group flex h-full flex-1 flex-col items-center gap-1.5">
+                      <div className="relative flex min-h-0 flex-1 w-full items-end justify-center">
                         <div
                           className={`w-full max-w-8 rounded-t transition-all ${
                             day.count > 0 ? 'bg-accent/85 group-hover:bg-accent' : 'bg-surface-3'
@@ -481,34 +481,34 @@ export default function DashboardPage() {
                 }
 
                 const pctOf = (v: number, min: number) =>
-                  v > 0 ? Math.max(min, Math.round((v / trendStats.maxSales) * 100)) : 3;
+                  v > 0 ? Math.max(min, Math.round((v / trendStats.maxSales) * 100)) : 0;
                 const salesPct = pctOf(day.salesMinor, 6);
                 const profitPct = pctOf(day.profitMinor, 5);
                 const expPct = pctOf(day.expensesMinor, 5);
 
                 return (
-                  <div key={day.day} className="group flex flex-1 flex-col items-center gap-1.5">
+                  <div key={day.day} className="group flex h-full flex-1 flex-col items-center gap-1.5">
                     <div
-                      className="relative flex h-36 w-full items-end justify-center gap-0.5"
+                      className="relative flex min-h-0 flex-1 w-full items-end justify-center gap-0.5"
                       title={`${day.label}: Sales ${formatTaka(day.salesMinor)} · GP ${formatTaka(
                         day.profitMinor,
                       )} · Exp ${formatTaka(day.expensesMinor)} (${day.count} orders)`}
                     >
                       <div
                         className={`w-1/3 max-w-3 rounded-t transition-all ${
-                          day.salesMinor > 0 ? 'bg-accent group-hover:opacity-80' : 'bg-surface-3'
+                          day.salesMinor > 0 ? 'bg-accent group-hover:opacity-80' : 'bg-transparent'
                         }`}
                         style={{ height: `${salesPct}%` }}
                       />
                       <div
                         className={`w-1/3 max-w-3 rounded-t transition-all ${
-                          day.profitMinor > 0 ? 'bg-accent-bright group-hover:opacity-80' : 'bg-surface-3'
+                          day.profitMinor > 0 ? 'bg-accent-bright group-hover:opacity-80' : 'bg-transparent'
                         }`}
                         style={{ height: `${profitPct}%` }}
                       />
                       <div
                         className={`w-1/3 max-w-3 rounded-t transition-all ${
-                          day.expensesMinor > 0 ? 'bg-danger group-hover:opacity-80' : 'bg-surface-3'
+                          day.expensesMinor > 0 ? 'bg-danger group-hover:opacity-80' : 'bg-transparent'
                         }`}
                         style={{ height: `${expPct}%` }}
                       />

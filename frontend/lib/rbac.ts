@@ -17,6 +17,7 @@ export const PERMISSIONS = [
 
   { key: 'users:view', label: 'View Users & Roles', group: 'Administration', description: 'View staff user directory and role permissions' },
   { key: 'users:manage', label: 'Manage Users & Roles', group: 'Administration', description: 'Create/edit/deactivate users and configure role permissions' },
+  { key: 'audit:view', label: 'View Audit Logs', group: 'Administration', description: 'Inspect system activity trail, user actions, and security events' },
   { key: 'settings:manage', label: 'Business Settings', group: 'Administration', description: 'Update business profile, tax/VAT, POS rules, and receipt settings' },
 ] as const;
 
@@ -68,6 +69,7 @@ export const SYSTEM_ROLES: SystemRoleSeed[] = [
       'expenses:manage',
       'reports:view',
       'users:view',
+      'audit:view',
     ],
   },
   {
@@ -99,6 +101,7 @@ export const SYSTEM_ROLES: SystemRoleSeed[] = [
       'accounts:manage',
       'expenses:manage',
       'reports:view',
+      'audit:view',
     ],
   },
 ];
@@ -118,6 +121,7 @@ export const ROUTE_PERMISSIONS: Array<{ path: string; anyOf: PermissionKey[] }> 
   { path: '/expense-categories', anyOf: ['expenses:manage'] },
   { path: '/reports', anyOf: ['reports:view'] },
   { path: '/users', anyOf: ['users:view', 'users:manage'] },
+  { path: '/audit-logs', anyOf: ['audit:view'] },
   { path: '/settings', anyOf: ['settings:manage'] },
 ];
 

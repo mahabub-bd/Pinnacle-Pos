@@ -153,6 +153,8 @@ export function StatusBadge({ status }: { status: string }) {
     EARN: 'badge-ok',
     REDEEM: 'badge-warn',
     RETURN_REVERSAL: 'badge-danger',
+    SUCCESS: 'badge-ok',
+    FAILURE: 'badge-danger',
   };
   return <span className={`badge ${map[status] ?? ''}`}>{status.replace(/_/g, ' ')}</span>;
 }
