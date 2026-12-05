@@ -115,6 +115,7 @@ export const ROUTE_PERMISSIONS: Array<{ path: string; anyOf: PermissionKey[] }> 
   { path: '/products', anyOf: ['products:view', 'products:manage'] },
   { path: '/categories', anyOf: ['products:view', 'products:manage'] },
   { path: '/brands', anyOf: ['products:view', 'products:manage'] },
+  { path: '/units', anyOf: ['products:view', 'products:manage'] },
   { path: '/inventory', anyOf: ['products:view', 'products:manage'] },
   { path: '/purchases', anyOf: ['purchases:manage'] },
   { path: '/accounts', anyOf: ['accounts:view', 'accounts:manage'] },

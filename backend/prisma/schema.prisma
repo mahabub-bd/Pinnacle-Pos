@@ -13,6 +13,7 @@ model StoreSetting {
   phone                String   @default("+880 1711-852202")
   email                String   @default("pos@pinnaclemart.com")
   website              String   @default("")
+  logoUrl              String   @default("") @map("logo_url")
   address              String   @default("Level 4, House 27, Road 11, Banani, Dhaka 1213")
   vatBin               String   @default("BIN-001482931-0102") @map("vat_bin")
   currencyCode         String   @default("BDT") @map("currency_code")
@@ -128,6 +129,24 @@ model Brand {
   @@map("brands")
 }
 
+model Unit {
+  id           String   @id
+  name         String   @unique
+  abbreviation String   @unique
+  slug         String   @unique
+  description  String?
+  color        String   @default("#0b6b3e")
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  products Product[]
+
+  @@index([active, sortOrder], map: "idx_units_active_sort")
+  @@map("units")
+}
+
 model ExpenseCategory {
   id               String   @id
   name             String   @unique
@@ -156,6 +175,7 @@ model Product {
   subcategory       String?
   imageUrl          String?  @map("image_url")
   unit              String   @default("pcs")
+  unitId            String?  @map("unit_id")
   costPriceMinor    BigInt   @default(0) @map("cost_price_minor")
   salePriceMinor    BigInt   @default(0) @map("sale_price_minor")
   taxRate           Int      @default(0) @map("tax_rate")
@@ -166,6 +186,7 @@ model Product {
   updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   brand            Brand?            @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  unitRef          Unit?             @relation(fields: [unitId], references: [id], onDelete: SetNull)
   saleItems        SaleItem[]
   purchaseItems    PurchaseItem[]
   stockAdjustments StockAdjustment[]
@@ -174,6 +195,7 @@ model Product {
   @@index([active, category], map: "idx_products_active_cat")
   @@index([category, subcategory], map: "idx_products_cat_subcat")
   @@index([brandId], map: "idx_products_brand")
+  @@index([unitId], map: "idx_products_unit")
   @@map("products")
 }
 

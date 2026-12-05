@@ -1,5 +1,5 @@
 import { config as loadEnv } from 'dotenv';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { hashPassword } from './password';
 import { ALL_PERMISSION_KEYS, SYSTEM_ROLES, SYSTEM_ROLE_IDS } from './rbac';
@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS store_settings (
 );
 
 ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS website TEXT NOT NULL DEFAULT '';
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS logo_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS currency_code TEXT NOT NULL DEFAULT 'BDT';
 ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS currency_symbol TEXT NOT NULL DEFAULT '৳';
 ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS invoice_prefix TEXT NOT NULL DEFAULT 'POS';
@@ -180,6 +181,20 @@ CREATE TABLE IF NOT EXISTS brands (
 );
 CREATE INDEX IF NOT EXISTS idx_brands_active_sort ON brands(active, sort_order);
 
+CREATE TABLE IF NOT EXISTS units (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  abbreviation TEXT NOT NULL UNIQUE,
+  slug TEXT NOT NULL UNIQUE,
+  description TEXT,
+  color TEXT NOT NULL DEFAULT '#0b6b3e',
+  active BOOLEAN NOT NULL DEFAULT true,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_units_active_sort ON units(active, sort_order);
+
 CREATE TABLE IF NOT EXISTS expense_categories (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
@@ -215,9 +230,11 @@ CREATE TABLE IF NOT EXISTS products (
 ALTER TABLE products ADD COLUMN IF NOT EXISTS subcategory TEXT;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS brand_id TEXT REFERENCES brands(id) ON DELETE SET NULL;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS unit_id TEXT REFERENCES units(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_products_active_cat ON products(active, category);
 CREATE INDEX IF NOT EXISTS idx_products_cat_subcat ON products(category, subcategory);
 CREATE INDEX IF NOT EXISTS idx_products_brand ON products(brand_id);
+CREATE INDEX IF NOT EXISTS idx_products_unit ON products(unit_id);
 
 CREATE TABLE IF NOT EXISTS customers (
   id TEXT PRIMARY KEY,
@@ -792,6 +809,59 @@ async function initAndSeed(pool: Pool): Promise<void> {
     };
     await backfillSeedProductBrands();
 
+    // Seed default units of measure (abbreviations align with the demo catalog)
+    const defaultUnits = [
+      { id: 'unit_pcs', name: 'Pieces', abbreviation: 'pcs', slug: 'pieces', description: 'Individual countable items', color: '#0b6b3e', sortOrder: 1 },
+      { id: 'unit_pack', name: 'Pack', abbreviation: 'pack', slug: 'pack', description: 'Multi-item retail pack or bundle', color: '#1d4ed8', sortOrder: 2 },
+      { id: 'unit_box', name: 'Box', abbreviation: 'box', slug: 'box', description: 'Carton or boxed quantity', color: '#b45309', sortOrder: 3 },
+      { id: 'unit_tin', name: 'Tin', abbreviation: 'tin', slug: 'tin', description: 'Sealed tin or can', color: '#7c3aed', sortOrder: 4 },
+      { id: 'unit_bar', name: 'Bar', abbreviation: 'bar', slug: 'bar', description: 'Single bar or block item', color: '#be123c', sortOrder: 5 },
+      { id: 'unit_kg', name: 'Kilogram', abbreviation: 'kg', slug: 'kilogram', description: 'Weight measured in kilograms', color: '#0f766e', sortOrder: 6 },
+      { id: 'unit_ltr', name: 'Litre', abbreviation: 'ltr', slug: 'litre', description: 'Volume measured in litres', color: '#0891b2', sortOrder: 7 },
+      { id: 'unit_dozen', name: 'Dozen', abbreviation: 'dozen', slug: 'dozen', description: 'Twelve of an item', color: '#475569', sortOrder: 8 },
+    ];
+    for (const u of defaultUnits) {
+      await client.query(
+        `INSERT INTO units (id, name, abbreviation, slug, description, color, active, sort_order, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, true, $7, $8, $8)
+         ON CONFLICT (id) DO NOTHING`,
+        [u.id, u.name, u.abbreviation, u.slug, u.description, u.color, u.sortOrder, now],
+      );
+    }
+
+    // Links each product's free-text `unit` to a matching unit row. Text matching no
+    // unit becomes one, so the whole catalog ends up linked. Called before the
+    // "products already exist" early return (so an established database gets
+    // backfilled) and again after the seed products are inserted (so a brand-new
+    // database does too). The `unit_id IS NULL` guard keeps repeat runs from
+    // overwriting user edits.
+    const backfillSeedProductUnits = async () => {
+      const { rows: unlinkedUnits } = await client.query<{ unit: string }>(
+        `SELECT DISTINCT BTRIM(unit) AS unit FROM products
+         WHERE unit_id IS NULL AND unit IS NOT NULL AND BTRIM(unit) <> ''`,
+      );
+      for (const row of unlinkedUnits) {
+        const abbreviation = row.unit;
+        const id = `unit_${createHash('md5').update(abbreviation.toLowerCase()).digest('hex').slice(0, 12)}`;
+        const slug =
+          abbreviation
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '') || `unit-${id.slice(5, 13)}`;
+        await client.query(
+          `INSERT INTO units (id, name, abbreviation, slug, description, color, active, sort_order, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, NULL, '#0b6b3e', true, 100, $5, $5)
+           ON CONFLICT DO NOTHING`,
+          [id, abbreviation, abbreviation, slug, now],
+        );
+      }
+      await client.query(
+        `UPDATE products p SET unit_id = u.id FROM units u
+         WHERE p.unit_id IS NULL AND LOWER(BTRIM(p.unit)) = LOWER(u.abbreviation)`,
+      );
+    };
+    await backfillSeedProductUnits();
+
     // Seed default expense categories
     const defaultExpenseCategories = [
       { id: 'expcat_salary', name: 'Payroll & Salaries', slug: 'payroll-salaries', description: 'Staff wages, overtime, and monthly payroll', accountId: ACCOUNT_IDS.SALARY_EXPENSE, color: '#2563eb', sortOrder: 1 },
@@ -887,8 +957,9 @@ async function initAndSeed(pool: Pool): Promise<void> {
       initialInventoryMinor += p.cost * p.stock;
     }
 
-    // Demo products exist only now on a fresh database, so brand them here too.
+    // Demo products exist only now on a fresh database, so brand and unit them here too.
     await backfillSeedProductBrands();
+    await backfillSeedProductUnits();
 
     const postSeedJournal = async (
       sourceType: string,

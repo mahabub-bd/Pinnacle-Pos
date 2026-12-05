@@ -12,6 +12,7 @@ import {
   Package,
   Tags,
   Award,
+  Ruler,
   Boxes,
   Truck,
   BookOpen,
@@ -30,7 +31,7 @@ import {
   ChevronUp,
   Lock,
 } from 'lucide-react';
-import { posFetch } from '@/lib/api-client';
+import { posFetch, resolveAssetUrl } from '@/lib/api-client';
 import { formatTaka } from '@/lib/format';
 import { canAccessRoute, firstAllowedRoute, type PermissionKey } from '@/lib/rbac';
 import { useAuth } from '@/components/auth-provider';
@@ -66,6 +67,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/products', label: 'Products Catalog', icon: Package, anyOf: ['products:view', 'products:manage'] },
       { href: '/categories', label: 'Categories', icon: Tags, anyOf: ['products:view', 'products:manage'] },
       { href: '/brands', label: 'Brands', icon: Award, anyOf: ['products:view', 'products:manage'] },
+      { href: '/units', label: 'Units', icon: Ruler, anyOf: ['products:view', 'products:manage'] },
       { href: '/inventory', label: 'Inventory & Stock', icon: Boxes, anyOf: ['products:view', 'products:manage'] },
       { href: '/purchases', label: 'Purchases & AP', icon: Truck, anyOf: ['purchases:manage'] },
     ],
@@ -97,6 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeShift, setActiveShift] = useState<RegisterShift | null>(null);
   const [storeName, setStoreName] = useState('Pinnacle POS');
+  const [storeLogoUrl, setStoreLogoUrl] = useState('');
 
   const [pwdOpen, setPwdOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -160,6 +163,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       posFetch<StoreSettings>('settings')
         .then((s) => {
           if (s.storeName) setStoreName(s.storeName);
+          setStoreLogoUrl(s.logoUrl ?? '');
         })
         .catch(() => {});
     };
@@ -251,9 +255,17 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <div className="flex shrink-0 items-center justify-between border-b border-deep-line px-4 py-4">
           <Link href={firstAllowedRoute(user.permissions)} className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-bright/20 font-mono text-sm font-bold text-accent-bright">
-              {(storeName[0] || 'P').toUpperCase()}
-            </span>
+            {storeLogoUrl ? (
+              <img
+                src={resolveAssetUrl(storeLogoUrl)}
+                alt={storeName}
+                className="h-8 w-8 shrink-0 rounded-md bg-white/10 object-contain p-0.5"
+              />
+            ) : (
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-bright/20 font-mono text-sm font-bold text-accent-bright">
+                {(storeName[0] || 'P').toUpperCase()}
+              </span>
+            )}
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold tracking-[-0.01em] text-deep-fg">
                 {storeName}

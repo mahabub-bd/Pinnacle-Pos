@@ -142,6 +142,11 @@ export class ProductsController {
         subcategory: { type: 'string', nullable: true, example: 'Water' },
         imageUrl: { type: 'string', nullable: true },
         unit: { type: 'string', example: 'pcs' },
+        unitId: {
+          type: 'string',
+          nullable: true,
+          description: 'Unit of measure ID. Overrides `unit` with the unit\'s abbreviation.',
+        },
         costPriceMinor: { type: 'integer', example: 1500 },
         salePriceMinor: { type: 'integer', example: 2500 },
         taxRate: { type: 'number', example: 5 },
@@ -186,6 +191,11 @@ export class ProductsController {
         subcategory: { type: 'string', nullable: true },
         imageUrl: { type: 'string', nullable: true },
         unit: { type: 'string' },
+        unitId: {
+          type: 'string',
+          nullable: true,
+          description: 'Unit of measure ID, or null to unlink. Overrides `unit`.',
+        },
         costPriceMinor: { type: 'integer' },
         salePriceMinor: { type: 'integer' },
         taxRate: { type: 'number' },

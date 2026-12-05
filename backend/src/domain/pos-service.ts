@@ -3,8 +3,8 @@ import type {
   Product as PrismaProduct,
   RegisterShift as PrismaRegisterShift,
 } from '@prisma/client';
-import { AppError, newId } from './db';
 import { listAllChartAccounts, postJournalEntry, removeJournalSource } from './accounting';
+import { AppError, newId } from './db';
 import { getPrisma, withPrismaTransaction, type PrismaLike, type PrismaTx } from './prisma';
 import {
   ACCOUNT_IDS,
@@ -88,6 +88,7 @@ export async function getStoreSettings(): Promise<StoreSettings> {
     phone: row.phone,
     email: row.email,
     website: row.website ?? '',
+    logoUrl: row.logoUrl ?? '',
     address: row.address,
     vatBin: row.vatBin,
     currencyCode: row.currencyCode || 'BDT',
@@ -147,6 +148,7 @@ export async function updateStoreSettings(
       phone: input.phone !== undefined ? input.phone.trim() : current.phone,
       email: input.email !== undefined ? input.email.trim() : current.email,
       website: input.website !== undefined ? input.website.trim() : current.website,
+      logoUrl: input.logoUrl !== undefined ? input.logoUrl.trim() : current.logoUrl,
       address: input.address !== undefined ? input.address.trim() : current.address,
       vatBin: input.vatBin !== undefined ? input.vatBin.trim() : current.vatBin,
       currencyCode,
@@ -206,6 +208,7 @@ export async function updateStoreSettings(
     phone: updated.phone,
     email: updated.email,
     website: updated.website,
+    logoUrl: updated.logoUrl,
     address: updated.address,
     vatBin: updated.vatBin,
     currencyCode: updated.currencyCode,
@@ -228,12 +231,18 @@ export async function updateStoreSettings(
 
 // ── Products & Inventory ────────────────────────────────────────────────────
 
-/** Product row optionally carrying its brand relation, as returned by `include`. */
-type PrismaProductWithBrand = PrismaProduct & { brand?: { name: string } | null };
+/** Product row optionally carrying its brand and unit relations, as returned by `include`. */
+type PrismaProductWithRelations = PrismaProduct & {
+  brand?: { name: string } | null;
+  unitRef?: { name: string } | null;
+};
 
-const PRODUCT_BRAND_INCLUDE = { brand: { select: { name: true } } } as const;
+const PRODUCT_RELATION_INCLUDE = {
+  brand: { select: { name: true } },
+  unitRef: { select: { name: true } },
+} as const;
 
-function mapPrismaProduct(p: PrismaProductWithBrand): Product {
+function mapPrismaProduct(p: PrismaProductWithRelations): Product {
   return {
     id: p.id,
     sku: p.sku,
@@ -245,6 +254,8 @@ function mapPrismaProduct(p: PrismaProductWithBrand): Product {
     subcategory: p.subcategory ?? null,
     imageUrl: p.imageUrl ?? null,
     unit: p.unit,
+    unitId: p.unitId ?? null,
+    unitName: p.unitRef?.name ?? null,
     costPriceMinor: Number(p.costPriceMinor),
     salePriceMinor: Number(p.salePriceMinor),
     taxRate: p.taxRate,
@@ -285,7 +296,7 @@ export async function listProducts(query?: {
   const rows = await db.product.findMany({
     where,
     orderBy: { name: 'asc' },
-    include: PRODUCT_BRAND_INCLUDE,
+    include: PRODUCT_RELATION_INCLUDE,
   });
   return rows.map(mapPrismaProduct);
 }
@@ -299,6 +310,7 @@ export async function createProduct(input: {
   subcategory?: string | null;
   imageUrl?: string | null;
   unit?: string;
+  unitId?: string | null;
   costPriceMinor: number;
   salePriceMinor: number;
   taxRate?: number;
@@ -310,6 +322,7 @@ export async function createProduct(input: {
   const name = input.name.trim();
   const barcode = input.barcode?.trim() || null;
   const brandId = input.brandId?.trim() || null;
+  const unitId = input.unitId?.trim() || null;
   if (!sku || !name) throw new AppError('SKU and product name are required.');
   if (!Number.isInteger(input.costPriceMinor) || input.costPriceMinor < 0) {
     throw new AppError('Cost price must be a non-negative integer in poisha.');
@@ -332,7 +345,17 @@ export async function createProduct(input: {
     }
 
     const id = newId('prod');
-    const unit = input.unit?.trim() || 'pcs';
+    // The unit directory is authoritative for the abbreviation a product displays,
+    // so a linked unit overrides any free-text `unit` sent alongside it.
+    let unit = input.unit?.trim() || 'pcs';
+    if (unitId) {
+      const unitRow = await tx.unit.findUnique({
+        where: { id: unitId },
+        select: { abbreviation: true },
+      });
+      if (!unitRow) throw new AppError('Unit not found.', 404);
+      unit = unitRow.abbreviation;
+    }
     const created = await tx.product.create({
       data: {
         id,
@@ -344,6 +367,7 @@ export async function createProduct(input: {
         subcategory: input.subcategory?.trim() || null,
         imageUrl: input.imageUrl?.trim() || null,
         unit,
+        unitId,
         costPriceMinor: BigInt(input.costPriceMinor),
         salePriceMinor: BigInt(input.salePriceMinor),
         taxRate: Math.max(0, Math.min(100, Math.round(input.taxRate ?? 0))),
@@ -351,7 +375,7 @@ export async function createProduct(input: {
         lowStockThreshold: Math.max(0, Math.round(input.lowStockThreshold ?? 5)),
         active: input.active ?? true,
       },
-      include: PRODUCT_BRAND_INCLUDE,
+      include: PRODUCT_RELATION_INCLUDE,
     });
 
     if (initialStock > 0 && input.costPriceMinor > 0) {
@@ -383,6 +407,7 @@ export async function updateProduct(
     subcategory: string | null;
     imageUrl: string | null;
     unit: string;
+    unitId: string | null;
     costPriceMinor: number;
     salePriceMinor: number;
     taxRate: number;
@@ -404,6 +429,19 @@ export async function updateProduct(
     if (nextBrandId && nextBrandId !== current.brandId) {
       const brand = await tx.brand.findUnique({ where: { id: nextBrandId }, select: { id: true } });
       if (!brand) throw new AppError('Brand not found.', 404);
+    }
+
+    // As on create, a linked unit is authoritative for the displayed abbreviation.
+    const nextUnitId =
+      input.unitId !== undefined ? input.unitId?.trim() || null : current.unitId;
+    let nextUnit = input.unit !== undefined ? input.unit.trim() || 'pcs' : current.unit;
+    if (nextUnitId) {
+      const unitRow = await tx.unit.findUnique({
+        where: { id: nextUnitId },
+        select: { abbreviation: true },
+      });
+      if (!unitRow) throw new AppError('Unit not found.', 404);
+      nextUnit = unitRow.abbreviation;
     }
 
     if (nextSku !== current.sku) {
@@ -437,7 +475,8 @@ export async function updateProduct(
           input.imageUrl !== undefined
             ? input.imageUrl?.trim() || null
             : current.imageUrl,
-        unit: input.unit !== undefined ? input.unit.trim() || 'pcs' : current.unit,
+        unit: nextUnit,
+        unitId: nextUnitId,
         costPriceMinor:
           input.costPriceMinor !== undefined
             ? BigInt(input.costPriceMinor)
@@ -456,7 +495,7 @@ export async function updateProduct(
             : current.lowStockThreshold,
         active: input.active ?? current.active,
       },
-      include: PRODUCT_BRAND_INCLUDE,
+      include: PRODUCT_RELATION_INCLUDE,
     });
 
     return mapPrismaProduct(updated);

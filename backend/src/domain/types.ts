@@ -129,6 +129,23 @@ export interface Brand {
   updatedAt: string;
 }
 
+export interface Unit {
+  id: string;
+  name: string;
+  /** Short form stored on products, e.g. "pcs" or "kg". */
+  abbreviation: string;
+  slug: string;
+  description: string | null;
+  color: string;
+  active: boolean;
+  sortOrder: number;
+  productCount: number;
+  totalStockQty: number;
+  stockCostValueMinor: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ExpenseCategory {
   id: string;
   name: string;
@@ -157,6 +174,8 @@ export interface Product {
   subcategory: string | null;
   imageUrl: string | null;
   unit: string;
+  unitId: string | null;
+  unitName: string | null;
   costPriceMinor: number;
   salePriceMinor: number;
   taxRate: number;
@@ -348,6 +367,7 @@ export interface StoreSettings {
   phone: string;
   email: string;
   website: string;
+  logoUrl: string;
   address: string;
   vatBin: string;
   currencyCode: string;

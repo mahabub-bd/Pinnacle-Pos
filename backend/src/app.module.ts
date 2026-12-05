@@ -21,8 +21,9 @@ import { SalesController } from './controllers/sales.controller';
 import { SettingsController } from './controllers/settings.controller';
 import { ShiftsController } from './controllers/shifts.controller';
 import { SuppliersController } from './controllers/suppliers.controller';
-import { UploadsController } from './controllers/uploads.controller';
+import { UploadsController, StoreLogoUploadsController } from './controllers/uploads.controller';
 import { UsersController } from './controllers/users.controller';
+import { UnitsController } from './controllers/units.controller';
 import { getPool } from './domain/db';
 import { prisma } from './domain/prisma';
 
@@ -34,6 +35,7 @@ import { prisma } from './domain/prisma';
     AccountsController,
     CategoriesController,
     BrandsController,
+    UnitsController,
     ExpenseCategoriesController,
     ProductsController,
     InventoryController,
@@ -49,6 +51,7 @@ import { prisma } from './domain/prisma';
     RolesController,
     AuditLogsController,
     UploadsController,
+    StoreLogoUploadsController,
   ],
   providers: [
     {

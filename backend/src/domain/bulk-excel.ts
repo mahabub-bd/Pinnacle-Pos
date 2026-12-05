@@ -3,6 +3,7 @@ import { AppError } from './db';
 import { createBrand, listBrands, resolveBrandIdByName } from './brand-service';
 import { createProduct, listProducts } from './pos-service';
 import { getPrisma, withPrismaTransaction } from './prisma';
+import { createUnit, listUnits, resolveUnitIdByAbbreviation } from './unit-service';
 
 export const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -40,6 +41,47 @@ const BRAND_COLUMNS: ColumnSpec[] = [
     width: 26,
     required: true,
     aliases: ['brand', 'name', 'title', 'manufacturer'],
+  },
+  {
+    key: 'description',
+    header: 'Description',
+    width: 46,
+    aliases: ['notes', 'note', 'details', 'detail'],
+  },
+  { key: 'color', header: 'Color', width: 12, aliases: ['colour', 'hex', 'hexcolor'] },
+  { key: 'sortOrder', header: 'Sort Order', width: 11, aliases: ['order', 'sort', 'position'] },
+  { key: 'active', header: 'Active', width: 9, aliases: ['status', 'enabled', 'isactive'] },
+  {
+    key: 'productCount',
+    header: 'Products',
+    width: 10,
+    readOnly: true,
+    aliases: ['productcount', 'productscount'],
+  },
+  {
+    key: 'stockCostValue',
+    header: 'Stock Value (BDT)',
+    width: 18,
+    readOnly: true,
+    money: true,
+    aliases: ['stockvalue', 'stockvaluebdt', 'inventoryvalue'],
+  },
+];
+
+const UNIT_COLUMNS: ColumnSpec[] = [
+  {
+    key: 'name',
+    header: 'Unit Name',
+    width: 26,
+    required: true,
+    aliases: ['unit', 'name', 'unitname', 'unitofmeasure'],
+  },
+  {
+    key: 'abbreviation',
+    header: 'Abbreviation',
+    width: 14,
+    required: true,
+    aliases: ['abbr', 'short', 'shortform', 'code', 'symbol'],
   },
   {
     key: 'description',
@@ -264,6 +306,57 @@ export async function exportBrandsWorkbook(): Promise<Buffer> {
   return workbookToBuffer(workbook);
 }
 
+export async function exportUnitsWorkbook(): Promise<Buffer> {
+  const units = await listUnits();
+
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Pinnacle POS';
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet('Units');
+  sheet.columns = UNIT_COLUMNS.map((col) => ({
+    header: col.header,
+    key: col.key,
+    width: col.width,
+  }));
+
+  for (const unit of units) {
+    sheet.addRow({
+      name: unit.name,
+      abbreviation: unit.abbreviation,
+      description: unit.description ?? '',
+      color: unit.color,
+      sortOrder: unit.sortOrder,
+      active: unit.active ? 'TRUE' : 'FALSE',
+      productCount: unit.productCount,
+      stockCostValue: toBdt(unit.stockCostValueMinor),
+    });
+  }
+
+  styleHeaderRow(sheet, UNIT_COLUMNS.length);
+  sheet.getColumn('stockCostValue').numFmt = '#,##0.00';
+
+  addInstructionsSheet(workbook, 'Units — export & import', [
+    'HOW TO IMPORT',
+    '1. Fill in this sheet (or the exported copy) keeping the header row in row 1.',
+    '2. On the Units page choose Import and select the .xlsx file.',
+    '3. Units whose name or abbreviation already exists are SKIPPED and never overwritten. Only new units are created.',
+    '',
+    'COLUMNS',
+    'Unit Name — required, must be unique (case-insensitive). e.g. Pieces.',
+    'Abbreviation — required, must be unique (case-insensitive). This is the short form shown on products, e.g. pcs.',
+    'Description — optional free text.',
+    'Color — optional 6-digit hex like #1d4ed8; defaults to #0b6b3e.',
+    'Sort Order — optional integer controlling display order; defaults to 0.',
+    'Active — TRUE or FALSE; blank means TRUE.',
+    'Products / Stock Value (BDT) — read-only report columns, ignored on import.',
+    '',
+    'A unit that still has products assigned cannot be deleted until those products are reassigned.',
+  ]);
+
+  return workbookToBuffer(workbook);
+}
+
 export async function exportProductsWorkbook(): Promise<Buffer> {
   const products = await listProducts();
 
@@ -470,6 +563,8 @@ export interface ImportReport {
   failed: number;
   /** Brands auto-created by a product import. */
   brandsCreated: number;
+  /** Units auto-created by a product import. */
+  unitsCreated: number;
   errors: ImportIssue[];
   skippedRows: ImportIssue[];
   /** True when issue lists were trimmed to the reporting cap. */
@@ -483,6 +578,7 @@ function emptyReport(): ImportReport {
     skipped: 0,
     failed: 0,
     brandsCreated: 0,
+    unitsCreated: 0,
     errors: [],
     skippedRows: [],
     issuesTruncated: false,
@@ -583,6 +679,107 @@ export async function importBrandsWorkbook(fileBuffer: Buffer): Promise<ImportRe
   return report;
 }
 
+// ── Unit import ─────────────────────────────────────────────────────────────
+
+export async function importUnitsWorkbook(fileBuffer: Buffer): Promise<ImportReport> {
+  const workbook = await loadWorkbook(fileBuffer);
+  const parsed = parseSheet(workbook, 'Units', UNIT_COLUMNS);
+  const report = emptyReport();
+
+  const existing = await listUnits();
+  const knownNames = new Set(existing.map((u) => u.name.trim().toLowerCase()));
+  const knownAbbreviations = new Set(existing.map((u) => u.abbreviation.trim().toLowerCase()));
+  const seenInFile = new Set<string>();
+
+  const rows = dataRowNumbers(parsed);
+  if (rows.length > MAX_IMPORT_ROWS) {
+    throw new AppError(
+      `This file has ${rows.length} rows; the import limit is ${MAX_IMPORT_ROWS} rows per file. Split it and import in batches.`,
+      400,
+    );
+  }
+
+  for (const rowNumber of rows) {
+    const { values, isEmpty } = readRow(parsed, rowNumber);
+    if (isEmpty) continue;
+    report.totalRows += 1;
+
+    const name = cellText(values.name);
+    const abbreviation = cellText(values.abbreviation);
+    if (!name || !abbreviation) {
+      report.failed += 1;
+      pushIssue(
+        report.errors,
+        {
+          row: rowNumber,
+          message: `Unit Name and Abbreviation are both required (name: "${name || '—'}", abbreviation: "${abbreviation || '—'}").`,
+        },
+        report,
+      );
+      continue;
+    }
+
+    const nameKey = name.toLowerCase();
+    const abbrKey = abbreviation.toLowerCase();
+    // Checked before the existing sets, which also absorb units created earlier in this run.
+    if (seenInFile.has(nameKey)) {
+      report.skipped += 1;
+      pushIssue(
+        report.skippedRows,
+        { row: rowNumber, message: `Unit "${name}" is repeated in this file — skipped.` },
+        report,
+      );
+      continue;
+    }
+    if (knownNames.has(nameKey)) {
+      report.skipped += 1;
+      pushIssue(
+        report.skippedRows,
+        { row: rowNumber, message: `Unit "${name}" already exists — skipped.` },
+        report,
+      );
+      continue;
+    }
+    if (knownAbbreviations.has(abbrKey)) {
+      report.skipped += 1;
+      pushIssue(
+        report.skippedRows,
+        {
+          row: rowNumber,
+          message: `Unit abbreviation "${abbreviation}" already exists — skipped.`,
+        },
+        report,
+      );
+      continue;
+    }
+
+    const sortOrder = cellNumber(values.sortOrder);
+    try {
+      await createUnit({
+        name,
+        abbreviation,
+        description: cellText(values.description) || null,
+        color: cellText(values.color) || undefined,
+        sortOrder: sortOrder === null ? 0 : Math.max(0, Math.round(sortOrder)),
+        active: cellBool(values.active, true),
+      });
+      knownNames.add(nameKey);
+      knownAbbreviations.add(abbrKey);
+      seenInFile.add(nameKey);
+      report.created += 1;
+    } catch (err) {
+      report.failed += 1;
+      pushIssue(
+        report.errors,
+        { row: rowNumber, message: err instanceof Error ? err.message : 'Could not create unit.' },
+        report,
+      );
+    }
+  }
+
+  return report;
+}
+
 // ── Product import ──────────────────────────────────────────────────────────
 
 export async function importProductsWorkbook(fileBuffer: Buffer): Promise<ImportReport> {
@@ -598,6 +795,8 @@ export async function importProductsWorkbook(fileBuffer: Buffer): Promise<Import
 
   // Brand names resolved during this import, so repeats do not re-query.
   const brandCache = new Map<string, string | null>();
+  // Unit abbreviations resolved during this import, for the same reason.
+  const unitCache = new Map<string, string | null>();
 
   const rows = dataRowNumbers(parsed);
   if (rows.length > MAX_IMPORT_ROWS) {
@@ -709,6 +908,38 @@ export async function importProductsWorkbook(fileBuffer: Buffer): Promise<Import
       }
     }
 
+    // Resolve the unit next, so a bad abbreviation fails the row before any product is written.
+    const unitAbbreviation = cellText(values.unit);
+    let unitId: string | null = null;
+    if (unitAbbreviation) {
+      const cacheKey = unitAbbreviation.toLowerCase();
+      if (unitCache.has(cacheKey)) {
+        unitId = unitCache.get(cacheKey) ?? null;
+      } else {
+        try {
+          const resolved = await withPrismaTransaction((tx) =>
+            resolveUnitIdByAbbreviation(tx, unitAbbreviation),
+          );
+          unitId = resolved.unitId;
+          if (resolved.created) report.unitsCreated += 1;
+          unitCache.set(cacheKey, unitId);
+        } catch (err) {
+          report.failed += 1;
+          pushIssue(
+            report.errors,
+            {
+              row: rowNumber,
+              message: `Could not resolve unit "${unitAbbreviation}": ${
+                err instanceof Error ? err.message : 'unknown error'
+              }`,
+            },
+            report,
+          );
+          continue;
+        }
+      }
+    }
+
     try {
       await createProduct({
         sku,
@@ -719,6 +950,7 @@ export async function importProductsWorkbook(fileBuffer: Buffer): Promise<Import
         subcategory: cellText(values.subcategory) || null,
         imageUrl: cellText(values.imageUrl) || null,
         unit: cellText(values.unit) || undefined,
+        unitId,
         costPriceMinor: toMinor(costBdt),
         salePriceMinor: toMinor(saleBdt),
         taxRate: taxRaw === null ? 0 : Math.max(0, Math.min(100, Math.round(taxRaw))),

@@ -75,11 +75,27 @@ function buildPublicS3Url(key: string): string {
   return `https://${bucket}.s3.${region}.amazonaws.com/${key}`;
 }
 
-export async function uploadProductImage(params: {
-  buffer: Buffer;
-  mimeType: string;
-  originalName: string;
-}): Promise<UploadedImageResult> {
+/** Which image slot an upload belongs to; decides the S3 prefix and local subfolder. */
+export type ImageKind = 'product' | 'logo';
+
+const IMAGE_KIND_CONFIG: Record<
+  ImageKind,
+  { s3Prefix: string | null; localSubdir: string; fallbackBase: string }
+> = {
+  // A null s3Prefix means "use AWS_S3_PREFIX (default products)".
+  product: { s3Prefix: null, localSubdir: 'products', fallbackBase: 'product' },
+  logo: { s3Prefix: 'branding', localSubdir: 'branding', fallbackBase: 'logo' },
+};
+
+export async function uploadImage(
+  params: {
+    buffer: Buffer;
+    mimeType: string;
+    originalName: string;
+  },
+  kind: ImageKind,
+): Promise<UploadedImageResult> {
+  const config = IMAGE_KIND_CONFIG[kind];
   const normalizedMime = params.mimeType.trim().toLowerCase();
   const ext = ALLOWED_MIME_TO_EXT[normalizedMime];
   if (!ext) {
@@ -96,20 +112,25 @@ export async function uploadProductImage(params: {
   }
 
   const baseName = path
-    .basename(params.originalName || 'product', path.extname(params.originalName || ''))
+    .basename(
+      params.originalName || config.fallbackBase,
+      path.extname(params.originalName || ''),
+    )
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 48);
 
-  const filename = `${baseName || 'product'}-${randomUUID().slice(0, 8)}.${ext}`;
+  const filename = `${baseName || config.fallbackBase}-${randomUUID().slice(0, 8)}.${ext}`;
   const contentType = normalizedMime === 'image/jpg' ? 'image/jpeg' : normalizedMime;
 
   if (isS3Configured()) {
     const region = getEnv('AWS_REGION');
     const bucket = getEnv('AWS_S3_BUCKET');
     const endpoint = getEnv('AWS_S3_ENDPOINT');
-    const prefix = getEnv('AWS_S3_PREFIX').replace(/^\/+|\/+$/g, '') || 'products';
+    const prefix = config.s3Prefix
+      ? config.s3Prefix
+      : getEnv('AWS_S3_PREFIX').replace(/^\/+|\/+$/g, '') || 'products';
     const acl = getEnv('AWS_S3_ACL') as ObjectCannedACL | '';
 
     const now = new Date();
@@ -146,13 +167,13 @@ export async function uploadProductImage(params: {
   }
 
   // Local dev fallback when AWS S3 env variables are not yet configured
-  const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'products');
+  const uploadDir = path.join(process.cwd(), 'public', 'uploads', config.localSubdir);
   await mkdir(uploadDir, { recursive: true });
   const targetPath = path.join(uploadDir, filename);
   await writeFile(targetPath, params.buffer);
 
   const publicBackend = getEnv('BACKEND_PUBLIC_URL').replace(/\/+$/, '');
-  const relativeUrl = `/uploads/products/${filename}`;
+  const relativeUrl = `/uploads/${config.localSubdir}/${filename}`;
 
   return {
     url: publicBackend ? `${publicBackend}${relativeUrl}` : relativeUrl,
@@ -160,4 +181,20 @@ export async function uploadProductImage(params: {
     storage: 'local',
     bucket: null,
   };
+}
+
+export async function uploadProductImage(params: {
+  buffer: Buffer;
+  mimeType: string;
+  originalName: string;
+}): Promise<UploadedImageResult> {
+  return uploadImage(params, 'product');
+}
+
+export async function uploadStoreLogo(params: {
+  buffer: Buffer;
+  mimeType: string;
+  originalName: string;
+}): Promise<UploadedImageResult> {
+  return uploadImage(params, 'logo');
 }

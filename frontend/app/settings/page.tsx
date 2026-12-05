@@ -10,8 +10,11 @@ import {
   Save,
   RotateCcw,
   CheckCircle2,
+  Image as ImageIcon,
+  Upload,
+  X,
 } from 'lucide-react';
-import { posFetch } from '@/lib/api-client';
+import { posFetch, posUpload, resolveAssetUrl } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
 import { PageHeader, ToastBanner, useToast } from '@/components/ui';
 import type { StoreSettings } from '@/lib/types';
@@ -44,6 +47,7 @@ export default function BusinessSettingsPage() {
   const [form, setForm] = useState<StoreSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const { toast, show: showToast, clear } = useToast();
 
   const load = useCallback(async () => {
@@ -71,6 +75,31 @@ export default function BusinessSettingsPage() {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
   }
 
+  async function handleLogoFile(file: File) {
+    setUploadingLogo(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const json = await posUpload<{ url?: string; storage?: 's3' | 'local' }>(
+        'uploads/store-logo',
+        fd,
+      );
+      if (!json.url) {
+        throw new Error('Logo upload failed.');
+      }
+      updateField('logoUrl', json.url);
+      showToast(
+        json.storage === 's3'
+          ? 'Logo uploaded to AWS S3. Save to apply it.'
+          : 'Logo uploaded to the local fallback. Save to apply it.',
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not upload logo.', 'error');
+    } finally {
+      setUploadingLogo(false);
+    }
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!form) return;
@@ -84,6 +113,7 @@ export default function BusinessSettingsPage() {
           phone: form.phone,
           email: form.email,
           website: form.website,
+          logoUrl: form.logoUrl,
           address: form.address,
           vatBin: form.vatBin,
           currencyCode: form.currencyCode,
@@ -171,6 +201,59 @@ export default function BusinessSettingsPage() {
               ) : null}
             </div>
             <div className="panel-body space-y-3.5">
+              {/* Store logo */}
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-surface-2">
+                  {form.logoUrl ? (
+                    <img
+                      src={resolveAssetUrl(form.logoUrl)}
+                      alt="Store logo"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <ImageIcon className="h-7 w-7 text-fg-3" />
+                  )}
+                </div>
+                <div className="min-w-[200px] flex-1">
+                  <label className="label">Business Logo</label>
+                  <p className="mb-2 text-[11px] text-fg-3">
+                    Shown in the app header. A square or wide image with a transparent background
+                    works best. JPEG, PNG, WebP, GIF, or AVIF up to 5 MB.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <label className="btn cursor-pointer py-1 text-[11px]">
+                      <Upload className="h-3 w-3" />
+                      {uploadingLogo
+                        ? 'Uploading…'
+                        : form.logoUrl
+                          ? 'Replace Logo'
+                          : 'Upload Logo'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={uploadingLogo}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (file) void handleLogoFile(file);
+                        }}
+                      />
+                    </label>
+                    {form.logoUrl ? (
+                      <button
+                        type="button"
+                        className="btn py-1 text-[11px] text-danger"
+                        onClick={() => updateField('logoUrl', '')}
+                      >
+                        <X className="h-3 w-3" />
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="label">Business / Store Name *</label>

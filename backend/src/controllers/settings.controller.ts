@@ -44,6 +44,11 @@ export class SettingsController {
         phone: { type: 'string', example: '+8801700000000' },
         email: { type: 'string', example: 'hello@pinnaclemart.app' },
         website: { type: 'string', example: 'https://pos.pinnaclemart.app' },
+        logoUrl: {
+          type: 'string',
+          example: '/uploads/branding/logo-ab12cd34.png',
+          description: 'Public URL of the store logo, normally set by POST /api/uploads/store-logo.',
+        },
         address: { type: 'string', example: 'Dhaka, Bangladesh' },
         vatBin: { type: 'string' },
         currencyCode: { type: 'string', example: 'BDT' },

@@ -43,6 +43,7 @@ export function createSwaggerDocument(app: NestExpressApplication) {
     .addTag('Dashboard', 'Executive KPI and sales overview')
     .addTag('Products', 'Product catalog and manual stock adjustments')
     .addTag('Categories', 'Product categories and subcategories')
+    .addTag('Units', 'Units of measure for product quantities')
     .addTag('Inventory', 'Inventory overview, stock movements, and stocktakes')
     .addTag('Sales', 'POS checkout, receipts, due collection, and returns')
     .addTag('Customers', 'Customer directory and loyalty points')

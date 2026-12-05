@@ -20,7 +20,7 @@ import { formatTaka, parseTaka } from '@/lib/format';
 import { Modal, PageHeader, ToastBanner, useToast } from '@/components/ui';
 import { BulkExportButton, BulkImportButton } from '@/components/bulk-import';
 import { useAuth } from '@/components/auth-provider';
-import type { Brand, Product, ProductCategory } from '@/lib/types';
+import type { Brand, Product, ProductCategory, Unit } from '@/lib/types';
 
 type ProductForm = {
   sku: string;
@@ -31,6 +31,7 @@ type ProductForm = {
   subcategory: string;
   imageUrl: string;
   unit: string;
+  unitId: string;
   costText: string;
   saleText: string;
   taxRate: string;
@@ -48,6 +49,7 @@ const EMPTY_FORM: ProductForm = {
   subcategory: '',
   imageUrl: '',
   unit: 'pcs',
+  unitId: '',
   costText: '',
   saleText: '',
   taxRate: '5',
@@ -62,10 +64,12 @@ export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
+  const [units, setUnits] = useState<Unit[]>([]);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [subcategoryFilter, setSubcategoryFilter] = useState('ALL');
   const [brandFilter, setBrandFilter] = useState('ALL');
+  const [unitFilter, setUnitFilter] = useState('ALL');
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
 
@@ -84,14 +88,16 @@ export default function ProductsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [prods, cats, brandList] = await Promise.all([
+      const [prods, cats, brandList, unitList] = await Promise.all([
         posFetch<Product[]>('products'),
         posFetch<ProductCategory[]>('categories'),
         posFetch<Brand[]>('brands'),
+        posFetch<Unit[]>('units'),
       ]);
       setProducts(prods);
       setCategories(cats);
       setBrands(brandList);
+      setUnits(unitList);
       if (canManage) {
         posFetch<{ storage: 's3' | 'local'; bucket: string | null; region: string | null }>(
           'uploads/product-image',
@@ -138,17 +144,24 @@ export default function ProductsPage() {
       } else if (brandFilter !== 'ALL' && p.brandId !== brandFilter) {
         return false;
       }
+      if (unitFilter === 'UNASSIGNED') {
+        if (p.unitId !== null) return false;
+      } else if (unitFilter !== 'ALL' && p.unitId !== unitFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         (p.barcode && p.barcode.toLowerCase().includes(q)) ||
         (p.brandName?.toLowerCase().includes(q) ?? false) ||
+        (p.unitName?.toLowerCase().includes(q) ?? false) ||
+        p.unit.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
         (p.subcategory && p.subcategory.toLowerCase().includes(q))
       );
     });
-  }, [products, search, categoryFilter, subcategoryFilter, brandFilter]);
+  }, [products, search, categoryFilter, subcategoryFilter, brandFilter, unitFilter]);
 
   const summary = useMemo(() => {
     const totalValue = products.reduce((s, p) => s + p.stockQty * p.costPriceMinor, 0);
@@ -174,6 +187,7 @@ export default function ProductsPage() {
       subcategory: p.subcategory ?? '',
       imageUrl: p.imageUrl ?? '',
       unit: p.unit,
+      unitId: p.unitId ?? '',
       costText: (p.costPriceMinor / 100).toFixed(2),
       saleText: (p.salePriceMinor / 100).toFixed(2),
       taxRate: String(p.taxRate),
@@ -232,6 +246,7 @@ export default function ProductsPage() {
             subcategory: form.subcategory || null,
             imageUrl: form.imageUrl.trim() || null,
             unit: form.unit,
+            unitId: form.unitId || null,
             costPriceMinor,
             salePriceMinor,
             taxRate: Number(form.taxRate) || 0,
@@ -253,6 +268,7 @@ export default function ProductsPage() {
             subcategory: form.subcategory || null,
             imageUrl: form.imageUrl.trim() || null,
             unit: form.unit,
+            unitId: form.unitId || null,
             costPriceMinor,
             salePriceMinor,
             taxRate: Number(form.taxRate) || 0,
@@ -411,6 +427,19 @@ export default function ProductsPage() {
             </option>
           ))}
         </select>
+        <select
+          value={unitFilter}
+          onChange={(e) => setUnitFilter(e.target.value)}
+          className="input w-auto py-1.5 text-xs"
+        >
+          <option value="ALL">All Units</option>
+          <option value="UNASSIGNED">No Unit Assigned</option>
+          {units.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name} ({u.abbreviation}) ({u.productCount})
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="panel">
@@ -420,8 +449,9 @@ export default function ProductsPage() {
               <tr>
                 <th>SKU / Barcode</th>
                 <th>Product</th>
-                <th>Brand</th>
                 <th>Category</th>
+                <th>Brand</th>
+                <th>Unit</th>
                 <th className="text-right">Cost</th>
                 <th className="text-right">Sale Price</th>
                 <th className="text-right">Stock</th>
@@ -472,6 +502,15 @@ export default function ProductsPage() {
                         <span className="badge">{p.brandName}</span>
                       ) : (
                         <span className="text-fg-3">—</span>
+                      )}
+                    </td>
+                    <td className="text-xs">
+                      {p.unitId ? (
+                        <span className="badge" title={p.unitName ?? undefined}>
+                          {p.unit}
+                        </span>
+                      ) : (
+                        <span className="text-fg-3">{p.unit}</span>
                       )}
                     </td>
                     <td className="mono-num text-right text-fg-2">{formatTaka(p.costPriceMinor)}</td>
@@ -701,13 +740,43 @@ export default function ProductsPage() {
               </select>
             </div>
             <div>
-              <label className="label">Unit</label>
-              <input
-                type="text"
-                value={form.unit}
-                onChange={(e) => setForm({ ...form, unit: e.target.value })}
+              <div className="mb-1 flex items-center justify-between">
+                <label className="label mb-0">Unit</label>
+                <Link href="/units" className="text-[10px] font-medium text-accent hover:underline">
+                  Manage
+                </Link>
+              </div>
+              <select
+                value={form.unitId}
+                onChange={(e) => {
+                  const unitId = e.target.value;
+                  const picked = units.find((u) => u.id === unitId);
+                  setForm({
+                    ...form,
+                    unitId,
+                    // A linked unit decides the abbreviation the product displays.
+                    unit: picked ? picked.abbreviation : form.unit,
+                  });
+                }}
                 className="input"
-              />
+              >
+                <option value="">No unit assigned</option>
+                {units.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} ({u.abbreviation})
+                    {!u.active ? ' (Inactive)' : ''}
+                  </option>
+                ))}
+              </select>
+              {form.unitId ? null : (
+                <input
+                  type="text"
+                  value={form.unit}
+                  onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                  placeholder="pcs"
+                  className="input mono-num mt-2"
+                />
+              )}
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">

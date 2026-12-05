@@ -68,6 +68,7 @@ async function bootstrap() {
   const uploadsDir = join(process.cwd(), 'public', 'uploads');
   try {
     mkdirSync(join(uploadsDir, 'products'), { recursive: true });
+    mkdirSync(join(uploadsDir, 'branding'), { recursive: true });
   } catch (err) {
     // A read-only or root-owned uploads mount must not stop the API from booting.
     console.warn(
