@@ -28,6 +28,7 @@ import {
   createSaleReturn,
   getSaleById,
   listSales,
+  listSalesPage,
 } from '../domain/pos-service';
 
 const PAYMENT_METHODS = ['CASH', 'BANK_TRANSFER', 'CARD', 'MOBILE_WALLET', 'OTHER'] as const;
@@ -46,17 +47,29 @@ export class SalesController {
     enum: ['ALL', 'PAID', 'PARTIALLY_PAID', 'DUE', 'REFUNDED', 'PARTIALLY_REFUNDED'],
   })
   @ApiQuery({ name: 'customerId', required: false, description: 'Filter by customer ID' })
-  @ApiResponse({ status: 200, description: 'Array of sales.' })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: '1-based page number (enables pagination)' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Rows per page (default 25, max 200)' })
+  @ApiResponse({ status: 200, description: 'Array of sales, or a paginated envelope when page/limit is supplied.' })
   async list(
     @Query('search') search?: string,
     @Query('status') status?: string,
     @Query('customerId') customerId?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return listSales({
+    const filters = {
       search: search ?? undefined,
       status: status ?? undefined,
       customerId: customerId ?? undefined,
-    });
+    };
+    if (page !== undefined || limit !== undefined) {
+      return listSalesPage({
+        ...filters,
+        page: page !== undefined ? Number(page) : undefined,
+        limit: limit !== undefined ? Number(limit) : undefined,
+      });
+    }
+    return listSales(filters);
   }
 
   @Post()

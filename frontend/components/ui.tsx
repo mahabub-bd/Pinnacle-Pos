@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { CheckCircle2, AlertCircle, Printer, X } from 'lucide-react';
+import { CheckCircle2, AlertCircle, ChevronLeft, ChevronRight, Printer, X } from 'lucide-react';
 import { resolveAssetUrl } from '@/lib/api-client';
 import { formatDateTime, formatTaka } from '@/lib/format';
 import { PAYMENT_METHOD_LABEL, type Sale, type StoreSettings } from '@/lib/types';
@@ -158,6 +158,53 @@ export function StatusBadge({ status }: { status: string }) {
     FAILURE: 'badge-danger',
   };
   return <span className={`badge ${map[status] ?? ''}`}>{status.replace(/_/g, ' ')}</span>;
+}
+
+/**
+ * Shared server-side pagination footer. Renders nothing when everything fits on
+ * one page, so callers can mount it unconditionally.
+ */
+export function Pagination({
+  page,
+  pageCount,
+  total,
+  onPageChange,
+  unit = 'rows',
+}: {
+  page: number;
+  pageCount: number;
+  total: number;
+  onPageChange: (page: number) => void;
+  unit?: string;
+}) {
+  if (pageCount <= 1) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-xs text-fg-3">
+      <span>
+        Page {page} of {pageCount} ({total} {unit})
+      </span>
+      <div className="flex gap-1.5">
+        <button
+          type="button"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+          className="btn py-1"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          Prev
+        </button>
+        <button
+          type="button"
+          disabled={page >= pageCount}
+          onClick={() => onPageChange(page + 1)}
+          className="btn py-1"
+        >
+          Next
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function ReceiptModal({

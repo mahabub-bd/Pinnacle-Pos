@@ -1,23 +1,9 @@
 'use client';
 
-import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Boxes,
-  ArrowUpDown,
-  ClipboardCheck,
-  AlertTriangle,
-  SlidersHorizontal,
-  Search,
-  History,
-  Truck,
-  Eye,
-  CheckCircle2,
-} from 'lucide-react';
+import { useAuth } from '@/components/auth-provider';
+import { Modal, PageHeader, Pagination, StatusBadge, ToastBanner, useToast } from '@/components/ui';
 import { posFetch } from '@/lib/api-client';
 import { formatDateTime, formatTaka } from '@/lib/format';
-import { useAuth } from '@/components/auth-provider';
-import { Modal, PageHeader, StatusBadge, ToastBanner, useToast } from '@/components/ui';
 import type {
   InventoryOverview,
   Product,
@@ -25,6 +11,20 @@ import type {
   StockMovementType,
   Stocktake,
 } from '@/lib/types';
+import {
+  AlertTriangle,
+  ArrowUpDown,
+  Boxes,
+  CheckCircle2,
+  ClipboardCheck,
+  Eye,
+  History,
+  Search,
+  SlidersHorizontal,
+  Truck,
+} from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 type TabKey = 'stock' | 'movements' | 'stocktakes' | 'reorder';
 type StockFilter = 'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
@@ -54,6 +54,7 @@ export default function InventoryPage() {
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [stocktakes, setStocktakes] = useState<Stocktake[]>([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
 
   // Stock Tab Filters
   const [search, setSearch] = useState('');
@@ -84,46 +85,55 @@ export default function InventoryPage() {
 
   const { toast, show: showToast, clear } = useToast();
 
-  const loadAll = useCallback(async () => {
+  // Overview carries the summary plus the server-paginated Stock tab slice.
+  const loadOverview = useCallback(async () => {
     try {
-      const [ov, movs, stks] = await Promise.all([
-        posFetch<InventoryOverview>('inventory'),
-        posFetch<StockMovement[]>('inventory/movements?limit=200'),
-        posFetch<Stocktake[]>('inventory/stocktakes'),
-      ]);
-      setOverview(ov);
-      setMovements(movs);
-      setStocktakes(stks);
+      const params = new URLSearchParams({ page: String(page), limit: '25' });
+      if (search.trim()) params.set('search', search.trim());
+      if (categoryFilter !== 'ALL') params.set('category', categoryFilter);
+      if (stockFilter !== 'ALL') params.set('stock', stockFilter);
+      setOverview(await posFetch<InventoryOverview>(`inventory?${params.toString()}`));
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to load inventory data.', 'error');
     } finally {
       setLoading(false);
     }
+  }, [page, search, categoryFilter, stockFilter, showToast]);
+
+  // Movement ledger and stocktakes do not depend on Stock tab paging.
+  const loadLedgers = useCallback(async () => {
+    try {
+      const [movs, stks] = await Promise.all([
+        posFetch<StockMovement[]>('inventory/movements?limit=200'),
+        posFetch<Stocktake[]>('inventory/stocktakes'),
+      ]);
+      setMovements(movs);
+      setStocktakes(stks);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to load inventory data.', 'error');
+    }
   }, [showToast]);
 
+  const loadAll = useCallback(async () => {
+    await Promise.all([loadOverview(), loadLedgers()]);
+  }, [loadOverview, loadLedgers]);
+
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    void loadOverview();
+  }, [loadOverview]);
+
+  useEffect(() => {
+    void loadLedgers();
+  }, [loadLedgers]);
 
   const products = overview?.products ?? [];
   const categories = overview?.categories ?? [];
   const reorderQueue = overview?.reorderQueue ?? [];
 
-  const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return products.filter((p) => {
-      if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false;
-      const st = getStockStatus(p);
-      if (stockFilter !== 'ALL' && st !== stockFilter) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        (p.barcode?.toLowerCase().includes(q) ?? false) ||
-        p.category.toLowerCase().includes(q)
-      );
-    });
-  }, [products, search, categoryFilter, stockFilter]);
+  // The Stock tab is filtered and paged on the server; `products` above stays
+  // the full catalog because the adjustment and stocktake pickers need it.
+  const stockPage = overview?.stockPage;
+  const stockItems = stockPage?.items ?? [];
 
   const filteredMovements = useMemo(() => {
     return movements.filter((m) => {
@@ -329,11 +339,10 @@ export default function InventoryPage() {
         <button
           type="button"
           onClick={() => setTab('stock')}
-          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            tab === 'stock'
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${tab === 'stock'
               ? 'bg-accent text-accent-contrast'
               : 'text-fg-2 hover:bg-surface-2 hover:text-fg'
-          }`}
+            }`}
         >
           <Boxes className="h-3.5 w-3.5" />
           Stock &amp; Valuation ({products.length})
@@ -342,11 +351,10 @@ export default function InventoryPage() {
         <button
           type="button"
           onClick={() => setTab('movements')}
-          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            tab === 'movements'
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${tab === 'movements'
               ? 'bg-accent text-accent-contrast'
               : 'text-fg-2 hover:bg-surface-2 hover:text-fg'
-          }`}
+            }`}
         >
           <ArrowUpDown className="h-3.5 w-3.5" />
           Stock Movements ({movements.length})
@@ -355,11 +363,10 @@ export default function InventoryPage() {
         <button
           type="button"
           onClick={() => setTab('stocktakes')}
-          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            tab === 'stocktakes'
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${tab === 'stocktakes'
               ? 'bg-accent text-accent-contrast'
               : 'text-fg-2 hover:bg-surface-2 hover:text-fg'
-          }`}
+            }`}
         >
           <ClipboardCheck className="h-3.5 w-3.5" />
           Physical Stocktakes ({stocktakes.length})
@@ -368,11 +375,10 @@ export default function InventoryPage() {
         <button
           type="button"
           onClick={() => setTab('reorder')}
-          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            tab === 'reorder'
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${tab === 'reorder'
               ? 'bg-accent text-accent-contrast'
               : 'text-fg-2 hover:bg-surface-2 hover:text-fg'
-          }`}
+            }`}
         >
           <AlertTriangle className="h-3.5 w-3.5" />
           Reorder Alerts ({reorderQueue.length})
@@ -395,10 +401,12 @@ export default function InventoryPage() {
                   <button
                     key={cat.category}
                     type="button"
-                    onClick={() => setCategoryFilter(selected ? 'ALL' : cat.category)}
-                    className={`panel p-3.5 text-left transition-colors ${
-                      selected ? 'border-accent ring-1 ring-accent/30' : 'hover:border-line-strong'
-                    }`}
+                    onClick={() => {
+                      setCategoryFilter(selected ? 'ALL' : cat.category);
+                      setPage(1);
+                    }}
+                    className={`panel p-3.5 text-left transition-colors ${selected ? 'border-accent ring-1 ring-accent/30' : 'hover:border-line-strong'
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-fg">{cat.category}</span>
@@ -425,12 +433,15 @@ export default function InventoryPage() {
 
           {/* Filter Bar */}
           <div className="panel flex flex-wrap items-center gap-3 p-3">
-            <div className="relative min-w-[220px] flex-1">
+            <div className="relative min-w-55 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3" />
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search SKU, barcode, product name, or category…"
                 className="input py-1.5 pl-9 text-xs"
               />
@@ -438,7 +449,10 @@ export default function InventoryPage() {
 
             <select
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setPage(1);
+              }}
               className="input w-auto py-1.5 text-xs"
             >
               <option value="ALL">All Categories</option>
@@ -461,12 +475,14 @@ export default function InventoryPage() {
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setStockFilter(key)}
-                  className={`rounded px-2.5 py-1 transition-colors ${
-                    stockFilter === key
+                  onClick={() => {
+                    setStockFilter(key);
+                    setPage(1);
+                  }}
+                  className={`rounded px-2.5 py-1 transition-colors ${stockFilter === key
                       ? 'bg-surface font-medium text-fg shadow-xs'
                       : 'text-fg-3 hover:text-fg'
-                  }`}
+                    }`}
                 >
                   {label}
                 </button>
@@ -499,14 +515,14 @@ export default function InventoryPage() {
                         Loading inventory valuation…
                       </td>
                     </tr>
-                  ) : filteredProducts.length === 0 ? (
+                  ) : stockItems.length === 0 ? (
                     <tr>
                       <td colSpan={10} className="py-8 text-center text-xs text-fg-3">
                         No products match the current filter.
                       </td>
                     </tr>
                   ) : (
-                    filteredProducts.map((p) => {
+                    stockItems.map((p) => {
                       const status = getStockStatus(p);
                       const costVal = Math.max(0, p.stockQty) * p.costPriceMinor;
                       const retailVal = Math.max(0, p.stockQty) * p.salePriceMinor;
@@ -572,6 +588,13 @@ export default function InventoryPage() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              page={stockPage?.page ?? 1}
+              pageCount={stockPage?.pageCount ?? 1}
+              total={stockPage?.total ?? 0}
+              onPageChange={setPage}
+              unit="products"
+            />
           </div>
         </div>
       ) : null}
@@ -583,7 +606,7 @@ export default function InventoryPage() {
             <select
               value={movProductFilter}
               onChange={(e) => setMovProductFilter(e.target.value)}
-              className="input w-auto min-w-[220px] py-1.5 text-xs"
+              className="input w-auto min-w-55 py-1.5 text-xs"
             >
               <option value="ALL">All Products</option>
               {products.map((p) => (
@@ -606,11 +629,10 @@ export default function InventoryPage() {
                   key={key}
                   type="button"
                   onClick={() => setMovTypeFilter(key)}
-                  className={`rounded px-2.5 py-1 transition-colors ${
-                    movTypeFilter === key
+                  className={`rounded px-2.5 py-1 transition-colors ${movTypeFilter === key
                       ? 'bg-surface font-medium text-fg shadow-xs'
                       : 'text-fg-3 hover:text-fg'
-                  }`}
+                    }`}
                 >
                   {label}
                 </button>
@@ -903,22 +925,20 @@ export default function InventoryPage() {
                 <button
                   type="button"
                   onClick={() => setAdjDirection('out')}
-                  className={`rounded-md border px-2.5 py-2 text-xs font-medium ${
-                    adjDirection === 'out'
+                  className={`rounded-md border px-2.5 py-2 text-xs font-medium ${adjDirection === 'out'
                       ? 'border-danger/40 bg-danger-wash text-danger'
                       : 'border-line bg-surface-2 text-fg-2'
-                  }`}
+                    }`}
                 >
                   − Stock Out
                 </button>
                 <button
                   type="button"
                   onClick={() => setAdjDirection('in')}
-                  className={`rounded-md border px-2.5 py-2 text-xs font-medium ${
-                    adjDirection === 'in'
+                  className={`rounded-md border px-2.5 py-2 text-xs font-medium ${adjDirection === 'in'
                       ? 'border-ok/40 bg-ok-wash text-ok'
                       : 'border-line bg-surface-2 text-fg-2'
-                  }`}
+                    }`}
                 >
                   + Stock In
                 </button>
@@ -1159,9 +1179,8 @@ export default function InventoryPage() {
               <div className="rounded-md border border-line bg-surface-2 p-2.5">
                 <div className="label">Net Value Impact</div>
                 <div
-                  className={`mono-num text-base font-semibold ${
-                    viewingStk.netValueVarianceMinor < 0 ? 'text-danger' : 'text-ok'
-                  }`}
+                  className={`mono-num text-base font-semibold ${viewingStk.netValueVarianceMinor < 0 ? 'text-danger' : 'text-ok'
+                    }`}
                 >
                   {viewingStk.netValueVarianceMinor > 0 ? '+' : ''}
                   {formatTaka(viewingStk.netValueVarianceMinor)}

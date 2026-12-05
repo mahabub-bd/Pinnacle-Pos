@@ -1,26 +1,28 @@
 'use client';
 
-import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Plus,
-  Search,
-  Pencil,
-  SlidersHorizontal,
-  Tags,
-  Award,
-  Upload,
-  Package,
-  Trash2,
-  Cloud,
-  Loader2,
-} from 'lucide-react';
+import { useAuth } from '@/components/auth-provider';
+import { BulkExportButton, BulkImportButton } from '@/components/bulk-import';
+import { Modal, PageHeader, Pagination, ToastBanner, useToast } from '@/components/ui';
 import { posFetch, posUpload, resolveAssetUrl } from '@/lib/api-client';
 import { formatTaka, parseTaka } from '@/lib/format';
-import { Modal, PageHeader, ToastBanner, useToast } from '@/components/ui';
-import { BulkExportButton, BulkImportButton } from '@/components/bulk-import';
-import { useAuth } from '@/components/auth-provider';
-import type { Brand, Product, ProductCategory, Unit } from '@/lib/types';
+import type { Brand, Product, ProductCategory, ProductPage, Unit } from '@/lib/types';
+import {
+  Award,
+  Cloud,
+  Loader2,
+  Package,
+  Pencil,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Tags,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+const PAGE_SIZE = 25;
 
 type ProductForm = {
   sku: string;
@@ -61,7 +63,8 @@ const EMPTY_FORM: ProductForm = {
 export default function ProductsPage() {
   const { hasPermission } = useAuth();
   const canManage = hasPermission('products:manage');
-  const [products, setProducts] = useState<Product[]>([]);
+  const [productPage, setProductPage] = useState<ProductPage | null>(null);
+  const [page, setPage] = useState(1);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
@@ -88,13 +91,20 @@ export default function ProductsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [prods, cats, brandList, unitList] = await Promise.all([
-        posFetch<Product[]>('products'),
+      const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
+      if (search.trim()) params.set('search', search.trim());
+      if (categoryFilter !== 'ALL') params.set('category', categoryFilter);
+      if (subcategoryFilter !== 'ALL') params.set('subcategory', subcategoryFilter);
+      if (brandFilter !== 'ALL') params.set('brandId', brandFilter);
+      if (unitFilter !== 'ALL') params.set('unitId', unitFilter);
+
+      const [pageData, cats, brandList, unitList] = await Promise.all([
+        posFetch<ProductPage>(`products?${params.toString()}`),
         posFetch<ProductCategory[]>('categories'),
         posFetch<Brand[]>('brands'),
         posFetch<Unit[]>('units'),
       ]);
-      setProducts(prods);
+      setProductPage(pageData);
       setCategories(cats);
       setBrands(brandList);
       setUnits(unitList);
@@ -108,7 +118,16 @@ export default function ProductsPage() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to load products.', 'error');
     }
-  }, [canManage, showToast]);
+  }, [
+    page,
+    search,
+    categoryFilter,
+    subcategoryFilter,
+    brandFilter,
+    unitFilter,
+    canManage,
+    showToast,
+  ]);
 
   useEffect(() => {
     void load();
@@ -134,41 +153,16 @@ export default function ProductsPage() {
     );
   }, [categories, mainCategories, form.category]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return products.filter((p) => {
-      if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false;
-      if (subcategoryFilter !== 'ALL' && (p.subcategory ?? '') !== subcategoryFilter) return false;
-      if (brandFilter === 'UNBRANDED') {
-        if (p.brandId !== null) return false;
-      } else if (brandFilter !== 'ALL' && p.brandId !== brandFilter) {
-        return false;
-      }
-      if (unitFilter === 'UNASSIGNED') {
-        if (p.unitId !== null) return false;
-      } else if (unitFilter !== 'ALL' && p.unitId !== unitFilter) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        (p.barcode && p.barcode.toLowerCase().includes(q)) ||
-        (p.brandName?.toLowerCase().includes(q) ?? false) ||
-        (p.unitName?.toLowerCase().includes(q) ?? false) ||
-        p.unit.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q) ||
-        (p.subcategory && p.subcategory.toLowerCase().includes(q))
-      );
-    });
-  }, [products, search, categoryFilter, subcategoryFilter, brandFilter, unitFilter]);
-
-  const summary = useMemo(() => {
-    const totalValue = products.reduce((s, p) => s + p.stockQty * p.costPriceMinor, 0);
-    const totalUnits = products.reduce((s, p) => s + p.stockQty, 0);
-    const lowStock = products.filter((p) => p.active && p.stockQty <= p.lowStockThreshold).length;
-    return { totalSkus: products.length, totalUnits, totalValue, lowStock };
-  }, [products]);
+  // Filtering and paging happen on the server; this is just the current page.
+  const products = productPage?.items ?? [];
+  const summary = {
+    totalSkus: productPage?.summary.totalSkus ?? 0,
+    totalUnits: productPage?.summary.totalUnits ?? 0,
+    totalValue: productPage?.summary.stockValueMinor ?? 0,
+    lowStock: productPage?.summary.lowStock ?? 0,
+  };
+  const pageCount = productPage?.pageCount ?? 1;
+  const totalRows = productPage?.total ?? 0;
 
   function openNew() {
     const firstActive =
@@ -375,12 +369,15 @@ export default function ProductsPage() {
       </div>
 
       <div className="panel mb-4 flex flex-wrap items-center gap-3 p-3">
-        <div className="relative min-w-[220px] flex-1 max-w-md">
+        <div className="relative min-w-55 flex-1 max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3" />
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
             placeholder="Search SKU, barcode, name, or category…"
             className="input pl-9 py-1.5 text-xs"
           />
@@ -390,6 +387,7 @@ export default function ProductsPage() {
           onChange={(e) => {
             setCategoryFilter(e.target.value);
             setSubcategoryFilter('ALL');
+            setPage(1);
           }}
           className="input w-auto py-1.5 text-xs"
         >
@@ -403,7 +401,10 @@ export default function ProductsPage() {
         {categoryFilter !== 'ALL' && filterSubcategories.length > 0 ? (
           <select
             value={subcategoryFilter}
-            onChange={(e) => setSubcategoryFilter(e.target.value)}
+            onChange={(e) => {
+            setSubcategoryFilter(e.target.value);
+            setPage(1);
+          }}
             className="input w-auto py-1.5 text-xs"
           >
             <option value="ALL">All Sub-Categories</option>
@@ -416,7 +417,10 @@ export default function ProductsPage() {
         ) : null}
         <select
           value={brandFilter}
-          onChange={(e) => setBrandFilter(e.target.value)}
+          onChange={(e) => {
+            setBrandFilter(e.target.value);
+            setPage(1);
+          }}
           className="input w-auto py-1.5 text-xs"
         >
           <option value="ALL">All Brands</option>
@@ -429,7 +433,10 @@ export default function ProductsPage() {
         </select>
         <select
           value={unitFilter}
-          onChange={(e) => setUnitFilter(e.target.value)}
+          onChange={(e) => {
+            setUnitFilter(e.target.value);
+            setPage(1);
+          }}
           className="input w-auto py-1.5 text-xs"
         >
           <option value="ALL">All Units</option>
@@ -460,7 +467,14 @@ export default function ProductsPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((p) => {
+              {products.length === 0 ? (
+                <tr>
+                  <td colSpan={canManage ? 10 : 9} className="py-6 text-center text-xs text-fg-3">
+                    No products match the current filters.
+                  </td>
+                </tr>
+              ) : null}
+              {products.map((p) => {
                 const low = p.stockQty <= p.lowStockThreshold;
                 return (
                   <tr key={p.id} className={!p.active ? 'opacity-50' : ''}>
@@ -555,6 +569,13 @@ export default function ProductsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={productPage?.page ?? 1}
+          pageCount={pageCount}
+          total={totalRows}
+          onPageChange={setPage}
+          unit="products"
+        />
       </div>
 
       {/* Add / Edit Product Modal */}
@@ -590,7 +611,7 @@ export default function ProductsPage() {
                   <Package className="h-7 w-7 text-fg-3" />
                 )}
               </div>
-              <div className="min-w-[200px] flex-1 space-y-2">
+              <div className="min-w-50 flex-1 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="btn cursor-pointer py-1.5 text-xs">
                     {uploadingImage ? (

@@ -41,6 +41,7 @@ import {
   adjustProductStock,
   createProduct,
   listProducts,
+  listProductsPage,
   updateProduct,
 } from '../domain/pos-service';
 
@@ -50,24 +51,47 @@ import {
 export class ProductsController {
   @Get()
   @RequireAnyPermission(['products:view', 'products:manage', 'pos:sell', 'purchases:manage'])
-  @ApiOperation({ summary: 'List products with optional filters' })
-  @ApiQuery({ name: 'search', required: false, description: 'Search by name, SKU, or barcode' })
+  @ApiOperation({
+    summary: 'List products with optional filters',
+    description:
+      'Without `page`/`limit` this returns a plain array (used by POS and purchase entry to load the catalog). Supplying either returns a paginated envelope `{ items, total, page, limit, pageCount }`.',
+  })
+  @ApiQuery({ name: 'search', required: false, description: 'Search by name, SKU, barcode, brand, unit, or category' })
   @ApiQuery({ name: 'category', required: false, description: 'Filter by category name (or ALL)' })
   @ApiQuery({ name: 'subcategory', required: false, description: 'Filter by subcategory name (or ALL)' })
   @ApiQuery({ name: 'activeOnly', required: false, type: Boolean, description: 'Pass `true` for active products only' })
-  @ApiResponse({ status: 200, description: 'Array of products.' })
+  @ApiQuery({ name: 'brandId', required: false, description: 'Filter by brand ID, or `UNBRANDED`' })
+  @ApiQuery({ name: 'unitId', required: false, description: 'Filter by unit ID, or `UNASSIGNED`' })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: '1-based page number (enables pagination)' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Rows per page (default 25, max 200)' })
+  @ApiResponse({ status: 200, description: 'Array of products, or a paginated envelope when page/limit is supplied.' })
   async list(
     @Query('search') search?: string,
     @Query('category') category?: string,
     @Query('subcategory') subcategory?: string,
     @Query('activeOnly') activeOnly?: string,
+    @Query('brandId') brandId?: string,
+    @Query('unitId') unitId?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return listProducts({
+    const filters = {
       search: search ?? undefined,
       category: category ?? undefined,
       subcategory: subcategory ?? undefined,
       activeOnly: activeOnly === 'true',
-    });
+      brandId: brandId ?? undefined,
+      unitId: unitId ?? undefined,
+    };
+    // Pagination is opt-in so existing full-catalog callers (POS, purchases) are unaffected.
+    if (page !== undefined || limit !== undefined) {
+      return listProductsPage({
+        ...filters,
+        page: page !== undefined ? Number(page) : undefined,
+        limit: limit !== undefined ? Number(limit) : undefined,
+      });
+    }
+    return listProducts(filters);
   }
 
   @Get('export')

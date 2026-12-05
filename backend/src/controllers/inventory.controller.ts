@@ -26,10 +26,36 @@ import type { StockMovementType, Stocktake, UserAccount } from '../domain/types'
 export class InventoryController {
   @Get()
   @RequireAnyPermission(['products:view', 'products:manage'])
-  @ApiOperation({ summary: 'Get inventory valuation and low-stock overview' })
+  @ApiOperation({
+    summary: 'Get inventory valuation and low-stock overview',
+    description:
+      'Includes `stockPage`, a server-paginated slice of products for the Stock tab, filtered by search/category/stock.',
+  })
+  @ApiQuery({ name: 'search', required: false, description: 'Search Stock tab by name, SKU, barcode, or category' })
+  @ApiQuery({ name: 'category', required: false, description: 'Stock tab category filter (or ALL)' })
+  @ApiQuery({
+    name: 'stock',
+    required: false,
+    enum: ['ALL', 'IN_STOCK', 'LOW_STOCK', 'OUT_OF_STOCK'],
+    description: 'Stock tab status filter',
+  })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: '1-based page number for the Stock tab' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Rows per page (default 25, max 200)' })
   @ApiResponse({ status: 200, description: 'Inventory overview payload.' })
-  async overview() {
-    return getInventoryOverview();
+  async overview(
+    @Query('search') search?: string,
+    @Query('category') category?: string,
+    @Query('stock') stock?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return getInventoryOverview({
+      search: search ?? undefined,
+      category: category ?? undefined,
+      stock: stock ?? undefined,
+      page: page !== undefined ? Number(page) : undefined,
+      limit: limit !== undefined ? Number(limit) : undefined,
+    });
   }
 
   @Get('movements')

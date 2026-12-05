@@ -441,6 +441,24 @@ export interface CategoryInventoryStat {
   outOfStockCount: number;
 }
 
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+  pageCount: number;
+}
+
+export interface ProductPage extends Paginated<Product> {
+  /** Catalog-wide KPIs for the current filter, used by the Products summary tiles. */
+  summary: {
+    totalSkus: number;
+    totalUnits: number;
+    stockValueMinor: number;
+    lowStock: number;
+  };
+}
+
 export interface InventoryOverview {
   summary: {
     totalSkus: number;
@@ -456,6 +474,8 @@ export interface InventoryOverview {
   };
   categories: CategoryInventoryStat[];
   products: Product[];
+  /** Server-side page of the Stock tab, filtered by search/category/stock. */
+  stockPage: Paginated<Product>;
   reorderQueue: Array<
     Product & {
       suggestedReorderQty: number;

@@ -1,18 +1,35 @@
-import { AppError, newId, toIso } from './db';
 import { postJournalEntry } from './accounting';
+import { AppError, newId, toIso } from './db';
+import { listProducts, resolvePaging } from './pos-service';
 import { getPrisma, withPrismaTransaction } from './prisma';
-import { listProducts } from './pos-service';
 import {
   ACCOUNT_IDS,
   type CategoryInventoryStat,
   type InventoryOverview,
+  type Paginated,
+  type Product,
   type StockMovement,
   type StockMovementType,
   type Stocktake,
   type StocktakeItem,
 } from './types';
 
-export async function getInventoryOverview(): Promise<InventoryOverview> {
+interface StockListQuery {
+  search?: string;
+  category?: string;
+  /** 'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' */
+  stock?: string;
+  page?: number;
+  limit?: number;
+}
+
+function stockStatusOf(p: Product): 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' {
+  if (p.stockQty <= 0) return 'OUT_OF_STOCK';
+  if (p.stockQty <= p.lowStockThreshold) return 'LOW_STOCK';
+  return 'IN_STOCK';
+}
+
+export async function getInventoryOverview(query?: StockListQuery): Promise<InventoryOverview> {
   const db = await getPrisma();
   const [products, glAgg] = await Promise.all([
     listProducts(),
@@ -90,6 +107,35 @@ export async function getInventoryOverview(): Promise<InventoryOverview> {
       return a.stockQty - b.stockQty;
     });
 
+  // The Stock tab is paged server-side. `products` is still returned in full
+  // because the adjustment and stocktake pickers need the whole catalog.
+  const stockFiltered = products.filter((p) => {
+    if (query?.category && query.category !== 'ALL' && p.category !== query.category) return false;
+    if (query?.stock && query.stock !== 'ALL' && stockStatusOf(p) !== query.stock) return false;
+    if (query?.search?.trim()) {
+      const q = query.search.trim().toLowerCase();
+      const matches =
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        (p.barcode ?? '').toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q);
+      if (!matches) return false;
+    }
+    return true;
+  });
+
+  const { page: requestedPage, limit } = resolvePaging(query?.page, query?.limit);
+  const total = stockFiltered.length;
+  const pageCount = Math.max(1, Math.ceil(total / limit));
+  const page = Math.min(requestedPage, pageCount);
+  const stockPage: Paginated<Product> = {
+    items: stockFiltered.slice((page - 1) * limit, page * limit),
+    total,
+    page,
+    limit,
+    pageCount,
+  };
+
   return {
     summary: {
       totalSkus: products.length,
@@ -105,6 +151,7 @@ export async function getInventoryOverview(): Promise<InventoryOverview> {
     },
     categories,
     products,
+    stockPage,
     reorderQueue,
   };
 }

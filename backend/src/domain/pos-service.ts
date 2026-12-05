@@ -11,8 +11,10 @@ import {
   DEFAULT_PAYMENT_ACCOUNT_ID,
   type Customer,
   type Expense,
+  type Paginated,
   type PaymentMethod,
   type Product,
+  type ProductPage,
   type Purchase,
   type PurchaseItem,
   type RegisterShift,
@@ -267,13 +269,39 @@ function mapPrismaProduct(p: PrismaProductWithRelations): Product {
   };
 }
 
-export async function listProducts(query?: {
+export const DEFAULT_PAGE_SIZE = 25;
+export const MAX_PAGE_SIZE = 200;
+
+/** Normalises `page`/`limit` query values; `page` is clamped again after counting. */
+export function resolvePaging(page?: number, limit?: number): { page: number; limit: number } {
+  const requestedLimit =
+    limit !== undefined && Number.isFinite(limit) && limit > 0
+      ? Math.floor(limit)
+      : DEFAULT_PAGE_SIZE;
+  return {
+    page: page !== undefined && Number.isFinite(page) && page > 0 ? Math.floor(page) : 1,
+    limit: Math.min(MAX_PAGE_SIZE, requestedLimit),
+  };
+}
+
+function pageMeta(total: number, requestedPage: number, limit: number) {
+  const pageCount = Math.max(1, Math.ceil(total / limit));
+  return { page: Math.min(requestedPage, pageCount), limit, pageCount };
+}
+
+interface ProductListQuery {
   search?: string;
   category?: string;
   subcategory?: string;
   activeOnly?: boolean;
-}): Promise<Product[]> {
-  const db = await getPrisma();
+  /** A brand ID, or `UNBRANDED` for products with no brand. */
+  brandId?: string;
+  /** A unit ID, or `UNASSIGNED` for products with no unit. */
+  unitId?: string;
+}
+
+/** Shared by the legacy array listing, the paginated listing, and exports. */
+function buildProductWhere(query?: ProductListQuery): Prisma.ProductWhereInput {
   const where: Prisma.ProductWhereInput = {};
   if (query?.activeOnly) where.active = true;
   if (query?.category && query.category !== 'ALL') {
@@ -281,6 +309,12 @@ export async function listProducts(query?: {
   }
   if (query?.subcategory && query.subcategory !== 'ALL') {
     where.subcategory = { equals: query.subcategory, mode: 'insensitive' };
+  }
+  if (query?.brandId !== undefined) {
+    where.brandId = query.brandId === 'UNBRANDED' ? null : query.brandId;
+  }
+  if (query?.unitId !== undefined) {
+    where.unitId = query.unitId === 'UNASSIGNED' ? null : query.unitId;
   }
   if (query?.search?.trim()) {
     const q = query.search.trim();
@@ -290,15 +324,68 @@ export async function listProducts(query?: {
       { barcode: { contains: q, mode: 'insensitive' } },
       { category: { contains: q, mode: 'insensitive' } },
       { subcategory: { contains: q, mode: 'insensitive' } },
+      { unit: { contains: q, mode: 'insensitive' } },
+      { brand: { is: { name: { contains: q, mode: 'insensitive' } } } },
+      { unitRef: { is: { name: { contains: q, mode: 'insensitive' } } } },
     ];
   }
+  return where;
+}
+
+export async function listProducts(query?: ProductListQuery): Promise<Product[]> {
+  const db = await getPrisma();
+  const rows = await db.product.findMany({
+    where: buildProductWhere(query),
+    orderBy: { name: 'asc' },
+    include: PRODUCT_RELATION_INCLUDE,
+  });
+  return rows.map(mapPrismaProduct);
+}
+
+/** Server-side paginated product listing, used by the Products catalog page. */
+export async function listProductsPage(
+  query?: ProductListQuery & { page?: number; limit?: number },
+): Promise<ProductPage> {
+  const db = await getPrisma();
+  const where = buildProductWhere(query);
+  const { page: requestedPage, limit } = resolvePaging(query?.page, query?.limit);
+
+  const [total, stats] = await Promise.all([
+    db.product.count({ where }),
+    // Column-only scan for the summary tiles; no relations are hydrated.
+    db.product.findMany({
+      where,
+      select: { stockQty: true, costPriceMinor: true, lowStockThreshold: true, active: true },
+    }),
+  ]);
+  const { page } = pageMeta(total, requestedPage, limit);
 
   const rows = await db.product.findMany({
     where,
     orderBy: { name: 'asc' },
     include: PRODUCT_RELATION_INCLUDE,
+    skip: (page - 1) * limit,
+    take: limit,
   });
-  return rows.map(mapPrismaProduct);
+
+  const summary = stats.reduce(
+    (acc, p) => {
+      acc.totalUnits += p.stockQty;
+      acc.stockValueMinor += p.stockQty * Number(p.costPriceMinor);
+      if (p.active && p.stockQty <= p.lowStockThreshold) acc.lowStock += 1;
+      return acc;
+    },
+    { totalSkus: stats.length, totalUnits: 0, stockValueMinor: 0, lowStock: 0 },
+  );
+
+  return {
+    items: rows.map(mapPrismaProduct),
+    total,
+    page,
+    limit,
+    pageCount: Math.max(1, Math.ceil(total / limit)),
+    summary,
+  };
 }
 
 export async function createProduct(input: {
@@ -949,6 +1036,61 @@ export async function listSales(query?: {
     );
   }
   return sales;
+}
+
+interface SaleListQuery {
+  search?: string;
+  status?: string;
+  customerId?: string;
+}
+
+function buildSaleWhere(query?: SaleListQuery): Prisma.SaleWhereInput {
+  const where: Prisma.SaleWhereInput = {};
+  if (query?.customerId) where.customerId = query.customerId;
+  if (query?.status && query.status !== 'ALL') where.status = query.status;
+  if (query?.search?.trim()) {
+    const q = query.search.trim();
+    where.OR = [
+      { receiptNo: { contains: q, mode: 'insensitive' } },
+      { customerName: { contains: q, mode: 'insensitive' } },
+      {
+        items: {
+          some: {
+            OR: [
+              { productName: { contains: q, mode: 'insensitive' } },
+              { sku: { contains: q, mode: 'insensitive' } },
+            ],
+          },
+        },
+      },
+    ];
+  }
+  return where;
+}
+
+/**
+ * Server-side paginated sales listing. Filters run in SQL, so `total` reflects
+ * the full match set rather than just the current page.
+ */
+export async function listSalesPage(
+  query?: SaleListQuery & { page?: number; limit?: number },
+): Promise<Paginated<Sale>> {
+  const db = await getPrisma();
+  const where = buildSaleWhere(query);
+  const { page: requestedPage, limit } = resolvePaging(query?.page, query?.limit);
+  const total = await db.sale.count({ where });
+  const pageCount = Math.max(1, Math.ceil(total / limit));
+  const page = Math.min(requestedPage, pageCount);
+
+  const rows = await db.sale.findMany({
+    where,
+    include: SALE_INCLUDE,
+    orderBy: [{ soldAt: 'desc' }, { createdAt: 'desc' }],
+    skip: (page - 1) * limit,
+    take: limit,
+  });
+
+  return { items: rows.map(mapPrismaSale), total, page, limit, pageCount };
 }
 
 export async function getSaleById(saleId: string): Promise<Sale> {

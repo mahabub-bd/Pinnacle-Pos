@@ -1,25 +1,28 @@
 'use client';
 
-import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { Search, RotateCcw, Banknote, Printer, ListOrdered } from 'lucide-react';
+import { useAuth } from '@/components/auth-provider';
+import { Modal, PageHeader, Pagination, ReceiptModal, StatusBadge, ToastBanner, useToast } from '@/components/ui';
 import { posFetch } from '@/lib/api-client';
 import { formatDateTime, formatTaka, parseTaka } from '@/lib/format';
-import { Modal, PageHeader, ReceiptModal, StatusBadge, ToastBanner, useToast } from '@/components/ui';
-import { useAuth } from '@/components/auth-provider';
 import {
   DEFAULT_PAYMENT_ACCOUNT_ID,
   PAYMENT_METHOD_LABEL,
   type ChartAccount,
+  type Paginated,
   type PaymentMethod,
   type Sale,
   type StoreSettings,
 } from '@/lib/types';
+import { Banknote, ListOrdered, Printer, RotateCcw, Search } from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
 
 export default function SalesPage() {
   const { hasPermission } = useAuth();
   const canReturnOrCollect = hasPermission('sales:return');
-  const [sales, setSales] = useState<Sale[]>([]);
+  const [salesPage, setSalesPage] = useState<Paginated<Sale> | null>(null);
+  const [page, setPage] = useState(1);
+  const sales = salesPage?.items ?? [];
   const [settings, setSettings] = useState<StoreSettings | null>(null);
   const [paymentAccounts, setPaymentAccounts] = useState<ChartAccount[]>([]);
   const [search, setSearch] = useState('');
@@ -43,21 +46,21 @@ export default function SalesPage() {
 
   const load = useCallback(async () => {
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ page: String(page), limit: '25' });
       if (search.trim()) params.set('search', search.trim());
       if (statusFilter !== 'ALL') params.set('status', statusFilter);
       const [saleList, st, accs] = await Promise.all([
-        posFetch<Sale[]>(`sales?${params.toString()}`),
+        posFetch<Paginated<Sale>>(`sales?${params.toString()}`),
         posFetch<StoreSettings>('settings'),
         posFetch<ChartAccount[]>('accounts'),
       ]);
-      setSales(saleList);
+      setSalesPage(saleList);
       setSettings(st);
       setPaymentAccounts(accs.filter((a) => a.active && a.type === 'ASSET' && a.isPaymentAccount));
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to load sales.', 'error');
     }
-  }, [search, statusFilter, showToast]);
+  }, [page, search, statusFilter, showToast]);
 
   useEffect(() => {
     void load();
@@ -148,12 +151,15 @@ export default function SalesPage() {
 
       <div className="panel mb-4 p-3.5">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[220px]">
+          <div className="relative flex-1 min-w-55">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3" />
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search receipt #, customer, or product…"
               className="input pl-9 py-1.5 text-xs"
             />
@@ -163,7 +169,10 @@ export default function SalesPage() {
               <button
                 key={st}
                 type="button"
-                onClick={() => setStatusFilter(st)}
+                onClick={() => {
+                  setStatusFilter(st);
+                  setPage(1);
+                }}
                 className={`rounded-full px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.06em] ${
                   statusFilter === st
                     ? 'bg-accent text-accent-contrast'
@@ -272,6 +281,13 @@ export default function SalesPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={salesPage?.page ?? 1}
+          pageCount={salesPage?.pageCount ?? 1}
+          total={salesPage?.total ?? 0}
+          onPageChange={setPage}
+          unit="sales"
+        />
       </div>
 
       {/* Collect Due Modal */}
