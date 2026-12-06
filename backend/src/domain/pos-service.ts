@@ -2339,31 +2339,67 @@ export async function getDashboardSummary() {
     recentSalesAll,
     activeShift,
     allSales,
-    allExpenses,
-    allCustomers,
+    expenseRowsInWindow,
+    expenseCategoryGroups,
+    todayExpenseAgg,
+    mtdExpenseAgg,
+    recentExpenseRows,
+    customers,
+    customerSalesGroups,
+    paymentGroups,
   ] = await Promise.all([
     listAllChartAccounts(),
     listProducts(),
     listSales(),
     getActiveShift(),
+    // Only the columns the aggregation below reads. Payments are no longer
+    // included here; the payment mix is grouped in SQL instead.
     db.sale.findMany({
-      include: {
+      orderBy: { soldAt: 'desc' },
+      select: {
+        soldAt: true,
+        subtotalMinor: true,
+        discountMinor: true,
+        totalMinor: true,
+        paidMinor: true,
+        refundedMinor: true,
+        costMinor: true,
+        returns: { select: { subtotalMinor: true, costRestoredMinor: true } },
         items: {
-          include: {
+          select: {
+            productId: true,
+            sku: true,
+            productName: true,
+            quantity: true,
+            returnedQty: true,
+            lineTotalMinor: true,
+            costPriceMinor: true,
             product: { select: { category: true } },
           },
         },
-        payments: {
-          select: { method: true, amountMinor: true },
-        },
-        returns: {
-          select: { subtotalMinor: true, costRestoredMinor: true },
-        },
       },
-      orderBy: { soldAt: 'desc' },
+    }),
+    // Only expenses that can land in one of the 14 day buckets.
+    db.expense.findMany({
+      where: { spentAt: { gte: fourteenDaysStart } },
+      select: { spentAt: true, amountMinor: true },
+    }),
+    db.expense.groupBy({
+      by: ['category'],
+      _count: { _all: true },
+      _sum: { amountMinor: true },
+    }),
+    db.expense.aggregate({
+      where: { spentAt: { gte: todayStart } },
+      _sum: { amountMinor: true },
+    }),
+    db.expense.aggregate({
+      where: { spentAt: { gte: monthStart } },
+      _sum: { amountMinor: true },
     }),
     db.expense.findMany({
       orderBy: { spentAt: 'desc' },
+      take: 6,
       select: {
         id: true,
         category: true,
@@ -2374,15 +2410,19 @@ export async function getDashboardSummary() {
       },
     }),
     db.customer.findMany({
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        rewardPoints: true,
-        sales: {
-          select: { totalMinor: true, refundedMinor: true, dueMinor: true },
-        },
-      },
+      select: { id: true, name: true, phone: true, rewardPoints: true },
+    }),
+    // Per-customer totals grouped in SQL instead of nesting every sale row
+    // under every customer.
+    db.sale.groupBy({
+      by: ['customerId'],
+      where: { customerId: { not: null } },
+      _sum: { totalMinor: true, refundedMinor: true, dueMinor: true },
+    }),
+    db.salePayment.groupBy({
+      by: ['method'],
+      _count: { _all: true },
+      _sum: { amountMinor: true },
     }),
   ]);
 
@@ -2437,7 +2477,6 @@ export async function getDashboardSummary() {
 
   let totalSalesVolumeMinor = 0;
 
-  const payMixMap = new Map<string, { method: string; transactions: number; amountMinor: number }>();
   const topProdMap = new Map<
     string,
     {
@@ -2491,13 +2530,6 @@ export async function getDashboardSummary() {
       }
     }
 
-    for (const p of s.payments) {
-      const cur = payMixMap.get(p.method) ?? { method: p.method, transactions: 0, amountMinor: 0 };
-      cur.transactions += 1;
-      cur.amountMinor += Number(p.amountMinor);
-      payMixMap.set(p.method, cur);
-    }
-
     for (const item of s.items) {
       const netQty = Math.max(0, item.quantity - item.returnedQty);
       const ratio = item.quantity > 0 ? netQty / item.quantity : 0;
@@ -2526,34 +2558,35 @@ export async function getDashboardSummary() {
     }
   }
 
-  let todayExpensesMinor = 0;
-  let mtdExpensesMinor = 0;
+  // Today / month-to-date totals come straight from the database.
+  const todayExpensesMinor = Number(todayExpenseAgg._sum.amountMinor ?? 0);
+  const mtdExpensesMinor = Number(mtdExpenseAgg._sum.amountMinor ?? 0);
+
+  // All-time expense breakdown by category. Categories are grouped raw in SQL
+  // and then merged on their trimmed label, matching the previous per-row
+  // `exp.category.trim() || 'General Operating'` bucketing.
   let totalExpensesSum = 0;
   const expCatMap = new Map<string, { category: string; count: number; amountMinor: number }>();
+  for (const group of expenseCategoryGroups) {
+    const amt = Number(group._sum.amountMinor ?? 0);
+    totalExpensesSum += amt;
+    const catLabel = group.category.trim() || 'General Operating';
+    const cur = expCatMap.get(catLabel) ?? { category: catLabel, count: 0, amountMinor: 0 };
+    cur.count += group._count._all;
+    cur.amountMinor += amt;
+    expCatMap.set(catLabel, cur);
+  }
 
-  for (const exp of allExpenses) {
+  // Only the 14-day chart still needs individual expense rows.
+  for (const exp of expenseRowsInWindow) {
     const spentMs = exp.spentAt.getTime();
     const amt = Number(exp.amountMinor);
-    totalExpensesSum += amt;
-
-    if (spentMs >= todayStartMs) {
-      todayExpensesMinor += amt;
-    }
-    if (spentMs >= monthStartMs) {
-      mtdExpensesMinor += amt;
-    }
     for (const bucket of dayBuckets) {
       if (spentMs >= bucket.startMs && spentMs < bucket.endMs) {
         bucket.expensesMinor += amt;
         break;
       }
     }
-
-    const catLabel = exp.category.trim() || 'General Operating';
-    const cur = expCatMap.get(catLabel) ?? { category: catLabel, count: 0, amountMinor: 0 };
-    cur.count += 1;
-    cur.amountMinor += amt;
-    expCatMap.set(catLabel, cur);
   }
 
   const dailyTrend = dayBuckets.map(({ day, label, salesMinor, profitMinor, expensesMinor, count }) => ({
@@ -2604,8 +2637,16 @@ export async function getDashboardSummary() {
       ? Number((((todaySalesMinor - yesterdaySalesMinor) / yesterdaySalesMinor) * 100).toFixed(1))
       : null;
 
-  const totalPaymentVol = [...payMixMap.values()].reduce((s, p) => s + p.amountMinor, 0);
-  const paymentMix = [...payMixMap.values()]
+  const totalPaymentVol = paymentGroups.reduce(
+    (s, p) => s + Number(p._sum.amountMinor ?? 0),
+    0,
+  );
+  const paymentMix = paymentGroups
+    .map((p) => ({
+      method: p.method,
+      transactions: p._count._all,
+      amountMinor: Number(p._sum.amountMinor ?? 0),
+    }))
     .map((p) => ({
       ...p,
       pct: totalPaymentVol > 0 ? Number(((p.amountMinor / totalPaymentVol) * 100).toFixed(1)) : 0,
@@ -2633,7 +2674,7 @@ export async function getDashboardSummary() {
     .sort((a, b) => b.amountMinor - a.amountMinor)
     .slice(0, 6);
 
-  const recentExpenses = allExpenses.slice(0, 6).map((e) => ({
+  const recentExpenses = recentExpenseRows.map((e) => ({
     id: e.id,
     category: e.category,
     description: e.description,
@@ -2642,22 +2683,33 @@ export async function getDashboardSummary() {
     spentAt: e.spentAt.toISOString(),
   }));
 
-  const topCustomers = allCustomers
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      phone: c.phone,
-      rewardPoints: c.rewardPoints,
-      totalSpentMinor: c.sales.reduce(
-        (s, sale) => s + (Number(sale.totalMinor) - Number(sale.refundedMinor)),
-        0,
-      ),
-      dueMinor: c.sales.reduce((s, sale) => s + Number(sale.dueMinor), 0),
-    }))
+  // Per-customer spend comes from the SQL groupBy rather than a nested sales
+  // list. A customer with no sales has no group and keeps the previous 0/0.
+  const customerTotals = new Map<string, { spentMinor: number; dueMinor: number }>();
+  for (const group of customerSalesGroups) {
+    if (!group.customerId) continue;
+    customerTotals.set(group.customerId, {
+      spentMinor: Number(group._sum.totalMinor ?? 0) - Number(group._sum.refundedMinor ?? 0),
+      dueMinor: Number(group._sum.dueMinor ?? 0),
+    });
+  }
+
+  const topCustomers = customers
+    .map((c) => {
+      const totals = customerTotals.get(c.id) ?? { spentMinor: 0, dueMinor: 0 };
+      return {
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        rewardPoints: c.rewardPoints,
+        totalSpentMinor: totals.spentMinor,
+        dueMinor: totals.dueMinor,
+      };
+    })
     .sort((a, b) => b.totalSpentMinor - a.totalSpentMinor)
     .slice(0, 6);
 
-  const totalRewardPointsLiability = allCustomers.reduce((s, c) => s + c.rewardPoints, 0);
+  const totalRewardPointsLiability = customers.reduce((s, c) => s + c.rewardPoints, 0);
 
   return {
     kpis: {
@@ -2694,7 +2746,7 @@ export async function getDashboardSummary() {
       totalUnitsOnHand,
       lowStockCount: lowStockProducts.length,
       outOfStockCount,
-      totalCustomers: allCustomers.length,
+      totalCustomers: customers.length,
       totalRewardPointsLiability,
     },
     booksHealth: {
