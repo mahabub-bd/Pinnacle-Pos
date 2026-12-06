@@ -1,29 +1,39 @@
 'use client';
 
-import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { PageHeader, ReceiptModal, StatusBadge } from '@/components/ui';
+import { posFetch } from '@/lib/api-client';
+import { formatDate, formatDateTime, formatTaka } from '@/lib/format';
 import {
-  type LucideIcon,
-  ShoppingCart,
+  PAYMENT_METHOD_LABEL,
+  type DashboardSummary,
+  type PaymentMethod,
+  type Sale,
+  type StoreSettings,
+} from '@/lib/types';
+import {
   AlertTriangle,
   ArrowUpRight,
-  Clock,
-  Receipt,
-  BookOpen,
-  TrendingUp,
-  TrendingDown,
-  Wallet,
-  Package,
-  Users,
-  Gift,
-  CreditCard,
-  RefreshCw,
-  CheckCircle2,
-  Plus,
   BarChart3,
-  Truck,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Gift,
   Layers,
+  Package,
+  Plus,
+  Receipt,
+  RefreshCw,
+  ShoppingCart,
+  TrendingDown,
+  TrendingUp,
+  Truck,
+  Users,
+  Wallet,
+  type LucideIcon,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Bar,
   BarChart,
@@ -34,16 +44,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { posFetch } from '@/lib/api-client';
-import { formatDate, formatDateTime, formatTaka } from '@/lib/format';
-import { PageHeader, ReceiptModal, StatusBadge } from '@/components/ui';
-import {
-  PAYMENT_METHOD_LABEL,
-  type DashboardSummary,
-  type PaymentMethod,
-  type Sale,
-  type StoreSettings,
-} from '@/lib/types';
 
 type StatTone = 'default' | 'accent' | 'ok' | 'warn' | 'danger';
 
