@@ -234,36 +234,43 @@ export default function SalesPage() {
                     </td>
                     <td className="text-right">
                       <div className="flex justify-end gap-1.5">
-                        <Link href={`/sales/${sale.id}`} className="btn py-1 text-[11px]">
-                          <ListOrdered className="h-3 w-3" />
-                          Details
+                        <Link
+                          href={`/sales/${sale.id}`}
+                          className="btn p-1.5"
+                          title="Details"
+                          aria-label={`View details for receipt ${sale.receiptNo}`}
+                        >
+                          <ListOrdered className="h-3.5 w-3.5" />
                         </Link>
                         <button
                           type="button"
-                          className="btn py-1 text-[11px]"
+                          className="btn p-1.5"
+                          title="Receipt"
+                          aria-label={`Print receipt ${sale.receiptNo}`}
                           onClick={() => setReceiptSale(sale)}
                         >
-                          <Printer className="h-3 w-3" />
-                          Receipt
+                          <Printer className="h-3.5 w-3.5" />
                         </button>
                         {canReturnOrCollect && sale.dueMinor > 0 ? (
                           <button
                             type="button"
-                            className="btn-primary py-1 text-[11px]"
+                            className="btn-primary p-1.5"
+                            title="Collect Due"
+                            aria-label={`Collect due for receipt ${sale.receiptNo}`}
                             onClick={() => openDueModal(sale)}
                           >
-                            <Banknote className="h-3 w-3" />
-                            Collect Due
+                            <Banknote className="h-3.5 w-3.5" />
                           </button>
                         ) : null}
                         {canReturnOrCollect && canReturn ? (
                           <button
                             type="button"
-                            className="btn py-1 text-[11px]"
+                            className="btn p-1.5"
+                            title="Return"
+                            aria-label={`Process return for receipt ${sale.receiptNo}`}
                             onClick={() => openReturnModal(sale)}
                           >
-                            <RotateCcw className="h-3 w-3" />
-                            Return
+                            <RotateCcw className="h-3.5 w-3.5" />
                           </button>
                         ) : null}
                       </div>
