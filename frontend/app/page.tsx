@@ -3,6 +3,7 @@
 import { PageHeader, ReceiptModal, StatusBadge } from '@/components/ui';
 import { posFetch } from '@/lib/api-client';
 import { formatDate, formatDateTime, formatTaka } from '@/lib/format';
+import { loadSettings } from '@/lib/settings-store';
 import {
   PAYMENT_METHOD_LABEL,
   type DashboardSummary,
@@ -135,7 +136,7 @@ export default function DashboardPage() {
     try {
       const [dash, st] = await Promise.all([
         posFetch<DashboardSummary>('dashboard'),
-        posFetch<StoreSettings>('settings'),
+        loadSettings(),
       ]);
       setData(dash);
       setSettings(st);

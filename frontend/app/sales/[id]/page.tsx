@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
 import { posFetch } from '@/lib/api-client';
+import { loadSettings } from '@/lib/settings-store';
 import { formatDateTime, formatTaka } from '@/lib/format';
 import { PageHeader, StatusBadge } from '@/components/ui';
 import { PAYMENT_METHOD_LABEL, type Sale, type StoreSettings } from '@/lib/types';
@@ -30,7 +31,7 @@ export default function SaleDetailPage() {
     try {
       const [saleResult, settingsResult] = await Promise.all([
         posFetch<Sale>(`sales/${saleId}`),
-        posFetch<StoreSettings>('settings').catch(() => null),
+        loadSettings().catch(() => null),
       ]);
       setSale(saleResult);
       setSettings(settingsResult);

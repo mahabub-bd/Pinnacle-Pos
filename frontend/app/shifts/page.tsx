@@ -58,6 +58,7 @@ export default function ShiftsPage() {
       setOpenModal(false);
       setOpenNotes('');
       showToast('Register shift opened.');
+      window.dispatchEvent(new Event('pinnacle-shift-updated'));
       void load();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not open shift.', 'error');
@@ -94,6 +95,7 @@ export default function ShiftsPage() {
           ? `Shift ${closed.shiftNo} closed with zero variance.`
           : `Shift ${closed.shiftNo} closed; variance posted to 5130 Cash Over / Short.`,
       );
+      window.dispatchEvent(new Event('pinnacle-shift-updated'));
       void load();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not close shift.', 'error');

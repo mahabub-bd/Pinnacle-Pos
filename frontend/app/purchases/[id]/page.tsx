@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, Banknote, Loader2 } from 'lucide-react';
 import { posFetch } from '@/lib/api-client';
+import { loadSettings } from '@/lib/settings-store';
 import { formatDateTime, formatTaka, parseTaka } from '@/lib/format';
 import { Modal, PageHeader, StatusBadge, ToastBanner, useToast } from '@/components/ui';
 import {
@@ -45,7 +46,7 @@ export default function PurchaseDetailPage() {
     try {
       const [purchaseResult, settingsResult, accs] = await Promise.all([
         posFetch<Purchase>(`purchases/${purchaseId}`),
-        posFetch<StoreSettings>('settings').catch(() => null),
+        loadSettings().catch(() => null),
         posFetch<ChartAccount[]>('accounts').catch(() => [] as ChartAccount[]),
       ]);
       setPurchase(purchaseResult);

@@ -5,7 +5,8 @@ import { Modal, StatusBadge, ToastBanner, useToast } from '@/components/ui';
 import { posFetch, resolveAssetUrl } from '@/lib/api-client';
 import { formatTaka } from '@/lib/format';
 import { canAccessRoute, firstAllowedRoute, type PermissionKey } from '@/lib/rbac';
-import type { RegisterShift, StoreSettings } from '@/lib/types';
+import type { RegisterShift } from '@/lib/types';
+import { invalidateSettings, loadSettings } from '@/lib/settings-store';
 import {
   Award,
   BarChart3,
@@ -148,28 +149,39 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [loading, user, pathname, router]);
 
   useEffect(() => {
-    if (!user || pathname === '/login') {
+    if (!user) {
       setActiveShift(null);
       return;
     }
-    posFetch<{ activeShift: RegisterShift | null }>('shifts')
-      .then((res) => setActiveShift(res.activeShift))
-      .catch(() => { });
-  }, [pathname, user]);
+    // Refresh on sign-in and whenever a shift is opened or closed, rather than
+    // on every navigation. The shifts screen dispatches 'pinnacle-shift-updated'.
+    const refreshShift = () => {
+      posFetch<{ activeShift: RegisterShift | null }>('shifts')
+        .then((res) => setActiveShift(res.activeShift))
+        .catch(() => { });
+    };
+    refreshShift();
+    window.addEventListener('pinnacle-shift-updated', refreshShift);
+    return () => window.removeEventListener('pinnacle-shift-updated', refreshShift);
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
     const loadStoreName = () => {
-      posFetch<StoreSettings>('settings')
+      loadSettings()
         .then((s) => {
           if (s.storeName) setStoreName(s.storeName);
           setStoreLogoUrl(s.logoUrl ?? '');
         })
         .catch(() => { });
     };
+    const onSettingsUpdated = () => {
+      invalidateSettings();
+      loadStoreName();
+    };
     loadStoreName();
-    window.addEventListener('pinnacle-settings-updated', loadStoreName);
-    return () => window.removeEventListener('pinnacle-settings-updated', loadStoreName);
+    window.addEventListener('pinnacle-settings-updated', onSettingsUpdated);
+    return () => window.removeEventListener('pinnacle-settings-updated', onSettingsUpdated);
   }, [user]);
 
   function toggleTheme() {

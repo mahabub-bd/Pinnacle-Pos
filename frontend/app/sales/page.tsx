@@ -3,6 +3,7 @@
 import { useAuth } from '@/components/auth-provider';
 import { Modal, PageHeader, Pagination, ReceiptModal, StatusBadge, ToastBanner, useToast } from '@/components/ui';
 import { posFetch } from '@/lib/api-client';
+import { loadSettings } from '@/lib/settings-store';
 import { formatDateTime, formatTaka, parseTaka } from '@/lib/format';
 import {
   DEFAULT_PAYMENT_ACCOUNT_ID,
@@ -51,7 +52,7 @@ export default function SalesPage() {
       if (statusFilter !== 'ALL') params.set('status', statusFilter);
       const [saleList, st, accs] = await Promise.all([
         posFetch<Paginated<Sale>>(`sales?${params.toString()}`),
-        posFetch<StoreSettings>('settings'),
+        loadSettings(),
         posFetch<ChartAccount[]>('accounts'),
       ]);
       setSalesPage(saleList);

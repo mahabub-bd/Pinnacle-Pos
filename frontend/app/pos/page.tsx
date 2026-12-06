@@ -3,6 +3,7 @@
 import { useAuth } from '@/components/auth-provider';
 import { Modal, ReceiptModal, ToastBanner, useToast } from '@/components/ui';
 import { posFetch, posUpload, resolveAssetUrl } from '@/lib/api-client';
+import { loadSettings } from '@/lib/settings-store';
 import { formatTaka, parseTaka } from '@/lib/format';
 import {
   DEFAULT_PAYMENT_ACCOUNT_ID,
@@ -111,7 +112,7 @@ export default function PosTerminalPage() {
         posFetch<ProductCategory[]>('categories?activeOnly=true'),
         posFetch<Customer[]>('customers'),
         posFetch<ChartAccount[]>('accounts'),
-        posFetch<StoreSettings>('settings'),
+        loadSettings(),
       ]);
       setProducts(prods);
       setCategoryList(cats);
