@@ -146,22 +146,22 @@ body {
     @apply min-w-0 rounded-lg border border-line bg-surface shadow-[0_1px_2px_rgba(13,26,22,0.04)];
   }
   .panel-head {
-    @apply flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3;
+    @apply flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4;
   }
   .panel-title {
     @apply text-sm font-semibold tracking-[-0.01em] text-fg;
   }
   .panel-body {
-    @apply p-4;
+    @apply p-5 lg:p-6;
   }
   .data-table {
     @apply w-full border-collapse text-sm;
   }
   .data-table th {
-    @apply whitespace-nowrap border-b border-line bg-surface-2 px-3.5 py-2.5 text-left font-mono text-[10px] font-medium uppercase tracking-[0.11em] text-fg-3;
+    @apply whitespace-nowrap border-b border-line bg-surface-2 px-4 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.11em] text-fg-3;
   }
   .data-table td {
-    @apply border-b border-line px-3.5 py-2.5 align-middle text-fg;
+    @apply border-b border-line px-4 py-3 align-middle text-fg;
   }
   .data-table tbody tr:last-child td {
     @apply border-b-0;

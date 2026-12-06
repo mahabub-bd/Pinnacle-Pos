@@ -18,7 +18,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
       <div>
         {eyebrow ? (
           <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-accent">
@@ -179,7 +179,7 @@ export function Pagination({
 }) {
   if (pageCount <= 1) return null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-xs text-fg-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3 text-xs text-fg-3">
       <span>
         Page {page} of {pageCount} ({total} {unit})
       </span>

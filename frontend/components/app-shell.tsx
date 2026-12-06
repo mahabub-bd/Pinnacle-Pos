@@ -249,10 +249,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen bg-bg text-fg">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-60 flex-col bg-deep text-deep-fg transition-transform lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-72 max-w-[85vw] flex-col bg-deep text-deep-fg transition-transform lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-deep-line px-4 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-deep-line px-5 py-5">
           <Link href={firstAllowedRoute(user.permissions)} className="flex items-center gap-2.5">
             {storeLogoUrl ? (
               <img
@@ -281,13 +281,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        <nav className="sidebar-nav min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        <nav className="sidebar-nav min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-5">
           {visibleNavGroups.map((group) => (
             <div key={group.label}>
-              <div className="mb-1.5 px-2.5 font-mono text-[9px] font-medium uppercase tracking-[0.14em] text-deep-fg-2/70">
+              <div className="mb-2 px-3 font-mono text-[9px] font-medium uppercase tracking-[0.14em] text-deep-fg-2/70">
                 {group.label}
               </div>
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const active =
@@ -299,7 +299,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       key={item.href}
                       href={item.href}
                       onClick={() => setMobileOpen(false)}
-                      className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors ${active
+                      className={`flex items-center gap-3 rounded-md px-3 py-2.5 text-[13px] font-medium transition-colors ${active
                           ? 'bg-accent-bright/15 text-accent-bright'
                           : 'text-deep-fg-2 hover:bg-deep-2 hover:text-deep-fg'
                         }`}
@@ -314,11 +314,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
 
-        <div className="shrink-0 space-y-2.5 border-t border-deep-line p-3">
+        <div className="shrink-0 space-y-3 border-t border-deep-line p-4">
           {canShift ? (
             <Link
               href="/shifts"
-              className="block rounded-md border border-deep-line bg-deep-2 p-2.5 transition-colors hover:border-accent-bright/40"
+              className="block rounded-md border border-deep-line bg-deep-2 p-3 transition-colors hover:border-accent-bright/40"
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-deep-fg-2">
@@ -389,7 +389,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-haspopup="menu"
               aria-expanded={userMenuOpen}
               onClick={() => setUserMenuOpen((v) => !v)}
-              className={`flex w-full items-center gap-2.5 rounded-md border p-2.5 text-left transition-colors ${userMenuOpen
+              className={`flex w-full items-center gap-3 rounded-md border p-3 text-left transition-colors ${userMenuOpen
                   ? 'border-accent-bright/40 bg-deep'
                   : 'border-deep-line bg-deep-2 hover:border-accent-bright/40'
                 }`}
@@ -421,7 +421,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-13 items-center justify-between gap-3 border-b border-line bg-surface/90 px-3 backdrop-blur-sm lg:px-5">
+        <header className="sticky top-0 z-20 flex h-13 items-center justify-between gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur-sm sm:px-5 lg:px-6 xl:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -482,7 +482,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="w-full flex-1 p-3 lg:p-5">
+        <main className="w-full flex-1 p-4 sm:p-5 lg:p-6 xl:p-8">
           {routeAllowed ? (
             children
           ) : (
