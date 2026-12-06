@@ -194,13 +194,6 @@ export default function DashboardPage() {
                 )}
               </span>
             ) : null}
-            <Link
-              href="/shifts"
-              className={`badge ${data?.activeShift ? 'badge-ok' : 'badge-warn'}`}
-            >
-              <Clock className="h-3 w-3" />
-              {data?.activeShift ? `Shift ${data.activeShift.shiftNo}` : 'No Open Shift'}
-            </Link>
             <button
               type="button"
               onClick={() => void loadDashboard()}
@@ -222,10 +215,6 @@ export default function DashboardPage() {
             <Link href="/reports" className="btn">
               <BarChart3 className="h-3.5 w-3.5" />
               Reports
-            </Link>
-            <Link href="/pos" className="btn-primary">
-              <ShoppingCart className="h-3.5 w-3.5" />
-              Open POS
             </Link>
           </div>
         }
