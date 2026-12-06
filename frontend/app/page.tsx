@@ -32,18 +32,20 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+
+/**
+ * recharts is ~439 KB — roughly four times the size of this page's own code —
+ * and the chart sits below the fold, so it is loaded lazily instead of riding
+ * along in the initial payload. `ssr: false` is valid because this page is
+ * itself a Client Component.
+ */
+const DashboardTrendChart = dynamic(() => import('@/components/dashboard-trend-chart'), {
+  ssr: false,
+  loading: () => <div className="h-full w-full animate-pulse rounded-md bg-surface-2" />,
+});
 
 type StatTone = 'default' | 'accent' | 'ok' | 'warn' | 'danger';
 
@@ -168,6 +170,23 @@ export default function DashboardPage() {
       total14dOrders,
     };
   }, [data]);
+
+  /**
+   * Rows handed to the lazily-loaded chart. Memoized so the recharts component
+   * is not re-rendered with a fresh array on every unrelated state change.
+   */
+  const trendPoints = useMemo(
+    () =>
+      (data?.dailyTrend ?? []).map((d) => ({
+        day: d.label.split(' ')[0],
+        label: d.label,
+        sales: d.salesMinor / 100,
+        profit: d.profitMinor / 100,
+        expenses: d.expensesMinor / 100,
+        orders: d.count,
+      })),
+    [data],
+  );
 
   return (
     <div className="space-y-5">
@@ -465,71 +484,7 @@ export default function DashboardPage() {
               )}
             </div>
             <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={(data?.dailyTrend ?? []).map((d) => ({
-                    day: d.label.split(' ')[0],
-                    label: d.label,
-                    sales: d.salesMinor / 100,
-                    profit: d.profitMinor / 100,
-                    expenses: d.expensesMinor / 100,
-                    orders: d.count,
-                  }))}
-                  margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
-                  barCategoryGap="22%"
-                  barGap={2}
-                >
-                  <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 3" />
-                  <XAxis
-                    dataKey="day"
-                    tickLine={false}
-                    axisLine={{ stroke: 'var(--line)' }}
-                    tick={{ fill: 'var(--fg-3)', fontSize: 10, fontFamily: 'var(--font-mono, monospace)' }}
-                  />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    width={56}
-                    tick={{ fill: 'var(--fg-3)', fontSize: 10 }}
-                    tickFormatter={(v: number) => (trendMode === 'orders' ? String(v) : formatTaka(v * 100))}
-                  />
-                  <Tooltip
-                    cursor={{ fill: 'var(--surface-3)' }}
-                    contentStyle={{
-                      background: 'var(--surface-2)',
-                      border: '1px solid var(--line)',
-                      borderRadius: 6,
-                      fontSize: 12,
-                      color: 'var(--fg)',
-                    }}
-                    formatter={(value, name) => {
-                      const n = Number(value ?? 0);
-                      if (trendMode === 'orders') return [`${n} orders`, 'Orders'];
-                      return [formatTaka(n * 100), String(name)];
-                    }}
-                    labelFormatter={(_, payload) => {
-                      const row = payload?.[0]?.payload as { label?: string } | undefined;
-                      return row?.label ?? '';
-                    }}
-                  />
-                  {trendMode === 'revenue' ? (
-                    <>
-                      <Legend
-                        verticalAlign="top"
-                        align="left"
-                        iconType="square"
-                        iconSize={9}
-                        wrapperStyle={{ fontSize: 11, color: 'var(--fg-3)', paddingBottom: 8 }}
-                      />
-                      <Bar dataKey="sales" name="Net Sales" fill="var(--accent)" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="profit" name="Gross Profit" fill="var(--accent-bright)" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="expenses" name="Expenses" fill="var(--danger)" radius={[4, 4, 0, 0]} />
-                    </>
-                  ) : (
-                    <Bar dataKey="orders" name="Orders" fill="var(--accent)" radius={[4, 4, 0, 0]} />
-                  )}
-                </BarChart>
-              </ResponsiveContainer>
+              <DashboardTrendChart points={trendPoints} trendMode={trendMode} />
             </div>
           </div>
         </div>
